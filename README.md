@@ -28,7 +28,7 @@
 | Environment | Primary User | Access Endpoint | Core Capabilities |
 | :--- | :--- | :--- | :--- |
 | **🏢 Management Dispatch Desk** | Branch Dispatchers & Counter Clerks | [Launch Dispatch Desk](https://swiftlogistics-hub-9821.web.app/index.html) | • Waybill intake & consignment manifesting (`manifest.html` & `index.html`)<br>• Batch parcel assignment to motorcycle or cargo truck couriers<br>• Real-time Fleet Radar with live courier GPS coordinates & delivery corridors<br>• Dropdown transit status filtering (`All Fleet`, `Hub Sorting`, `Out for Delivery`, `Delivered`)<br>• Customer phone number masking (`0917-***-1146`) under RA 10173<br>• Interactive Leaflet map with draggable street/purok precision pinning |
-| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet ($\le 640\text{px}$ compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion<br>• Multi-stop Traveling Salesperson route optimization (`⭐ Best Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• Proof of Delivery (POD) cash collection handoff (clears `In Route Now`)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
+| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet (≤ 640px compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion<br>• Multi-stop Traveling Salesperson route optimization (`⚡ Recommended Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• Proof of Delivery (POD) cash collection handoff (clears `In Route Now`)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
 | **🛡️ Owner SOC Security Console** | Business Owner & System Admin | [Launch SOC Console](https://tripwirejs-capstone-9821.web.app) | • **Completely separate administrative application**<br>• Approve/reject staff registration requests & issue Google Authenticator QR passes<br>• Admin passkey-gated 2FA secret vault & staff account management<br>• Real-time query velocity gauge & synthetic honeypot decoy (`TRK-0000`)<br>• Instant cloud Firestore security rules kill-switch & pre-filled NPC 72-Hour Breach Report |
 
 ---
@@ -86,10 +86,10 @@ Field couriers can never accidentally complete a delivery prior to starting the 
 
 ### 2. Multi-Stop Traveling Salesperson Route Optimization
 * For couriers carrying multiple parcels, the system executes an automated **Traveling Salesperson algorithm** (greedy nearest-neighbor shortest-path optimization) anchored at Lipa Central Hub (`13.9692° N, 121.1594° E`) or the courier's live broadcasted coordinates.
-* Sequences delivery waypoints to minimize driving distance, flags `⭐ Best Stop #1`, and provides turn-by-turn road geometry routing via OSRM.
+* Sequences delivery waypoints to minimize driving distance, flags `⚡ Recommended Stop #1`, and provides turn-by-turn road geometry routing via OSRM.
 
 ### 3. Management Fleet Radar & Dispatch Desk (Management)
-* **Consignment Intake & Manifesting**: Branch clerks book shipments, calculate freight fees, verify weight/item capacity constraints (50 kg / 20 items max), and apply fragile surcharges (+₱75).
+* **Consignment Intake & Manifesting**: Branch clerks book shipments with automatic authenticated clerk session binding, calculate freight fees, verify weight/item capacity constraints (`50 kg / 15 pieces max`, `25 kg` motorcycle threshold), and apply fragile surcharges (`+₱75.00`).
 * **Batch Multi-Consignment Dispatch**: One-click assignment of queued parcels to motorcycle or truck couriers.
 * **Live Fleet Radar**: Real-time Leaflet.js radar displaying couriers' active GPS positions and route corridors.
 * **Read-Only Courier Fleet Monitor**: Dispatchers can open any courier's active run-sheet in read-only mode (`👁️ Monitoring Run`) to inspect live stops, waypoints, and cash collections without operational control buttons.
@@ -100,6 +100,27 @@ Field couriers can never accidentally complete a delivery prior to starting the 
 * **3-Strike OTP Lockout Guard**: Restricts failed passkey attempts to 3 consecutive tries before enforcing a temporary account lockout.
 * **Honeypot Decoy (`TRK-0000`)**: Traps automated bot crawlers traversing tracking numbers.
 * **Sub-18ms Session Revocation**: Kills compromised sessions instantaneously and activates declarative Firestore security rules to quarantine malicious accounts worldwide.
+
+---
+
+## 🔗 System Integration (Internal & External)
+
+### Internal System Integration (Event-Driven Shared Database)
+All three isolated environments synchronize asynchronously in real time through **five Cloud Firestore collections** via live `onSnapshot` listeners:
+* **`registrations` & `staff`** (`login.html` ↔ `TripwireJS/app.js`): Workers register via `login.html`; the Admin SOC approves applicants, assigns roles (`DRIVER` / `MANAGEMENT`), and provisions their Base32 `totpSecret` for MFA.
+* **`parcels`** (`index.html`, `manifest.html`, `app.js` ↔ `driver.html`): Counter clerks manifest and batch-assign waybills; drivers receive stops live, gate transit via `START DELIVERY`, log attempts (1–3), and submit POD/COD remittance.
+* **`driver_locations`** (`driver.html` ↔ `index.html`): Couriers stream live GPS coordinates so Management's Fleet Radar displays active locations and delivery corridors.
+* **`system_status/tripwire`** (`TripwireJS/tripwire.js` ↔ `TripwireJS/index.html`): Layer-7 Sentry broadcasts velocity/honeypot breach containment globally, enforced by declarative Firestore Security Rules.
+
+### External APIs & Cloud Integrations
+* **Firebase (Authentication, Cloud Firestore, & Hosting)** — Firebase JS Compat SDK `v10.8.0` over HTTPS/WebSockets for Email/Password + Google OAuth login, real-time NoSQL sync, declarative quarantine rules, and isolated SSL/TLS hosting across worker and Admin SOC domains (`firebase.json` explicitly excludes `TripwireJS/**` from the main worker bundle and enforces `Cache-Control: no-cache, no-store, must-revalidate`).
+* **Leaflet.js (`v1.9.4` — Interactive Map Engine)** — Open-source client-side library handling map zooming, panning, custom hub/courier/drop-off markers, popups, and route polylines (controls and layers only, without built-in street imagery).
+* **Esri ArcGIS World Street Map Tile Service** — Supplies the visual street map tile layer (`server.arcgisonline.com/.../tile/{z}/{y}/{x}`) plugged into Leaflet.js for Lipa City / Batangas road and barangay coverage at zero billing cost.
+* **OpenStreetMap Nominatim API** — JSONP reverse geocoding (`nominatim.openstreetmap.org/reverse`) converting pinned drop-off coordinates in `manifest.html` into structured street and barangay addresses.
+* **OSRM (Open Source Routing Machine)** — REST routing API (`router.project-osrm.org/route/v1/driving/...`) returning GeoJSON road-network driving paths so Leaflet renders street-following delivery routes.
+* **Google Maps Directions (URL Deep Linking)** — HTTPS deep-link handoff (`google.com/maps/dir/?api=1...`) launching native single-stop or multi-waypoint turn-by-turn navigation from `driver.html`.
+* **RFC 6238 Authenticator Ecosystem (Web Crypto API + QR Server API)** — Separates **One-Time Enrollment** in the Admin SOC (`api.qrserver.com` rendering `otpauth://totp/` QR passes for Google Authenticator, Microsoft Authenticator, Authy, and Apple Keychain) from **Login Verification** on `login.html` (`window.crypto.subtle` HMAC-SHA1 in `totp.js` with ±30s clock-drift tolerance and 3-strike lockout).
+* **HTML5 Geolocation API** — Native browser GPS interface (`navigator.geolocation.watchPosition`) streaming live courier coordinates from mobile devices without external GPS hardware.
 
 ---
 
@@ -114,7 +135,7 @@ Field couriers can never accidentally complete a delivery prior to starting the 
 ├── totp.js                     # Standalone RFC 6238 TOTP Web Crypto implementation
 ├── driver.css                  # Mobile-first courier stylesheet & responsive breakpoint rules
 ├── style.css                   # Enterprise dispatch counter stylesheet & high-contrast UI system
-├── firebase.json               # Firebase Hosting configuration & caching headers
+├── firebase.json               # Hosting config (excludes TripwireJS/**, no-cache headers) & Firestore rules
 ├── firestore.rules.example     # Declarative Cloud Firestore security rules with Tripwire quarantine hooks
 ├── firebase-config.example.js  # Template configuration for Firebase credentials
 ├── SwiftLogistics_Strategic_IS_Development_Plan.docx # Academic Capstone SISDP Word Document
@@ -161,7 +182,7 @@ npx serve .
    - Select multiple consignments and batch-assign them to an active motorcycle courier.
 
 3. **Step 3: Route Optimization & Fleet Radar (1 min)**:
-   - Observe the greedy nearest-neighbor TSP algorithm reordering stops for shortest total distance (`⭐ Best Stop #1`).
+   - Observe the greedy nearest-neighbor TSP algorithm reordering stops for shortest total distance (`⚡ Recommended Stop #1`).
    - Show live courier GPS markers on the interactive Leaflet **Fleet Radar**.
 
 4. **Step 4: Driver Transit & Strict Delivery Lifecycle (1 min)**:
