@@ -342,8 +342,8 @@
                 </div>
                 <h2 style="font-size:19px; font-weight:700; color:#991B1B; margin:0 0 8px 0; letter-spacing:-0.2px;">401 UNAUTHORIZED: SESSION REVOKED</h2>
                 <p style="font-size:13px; color:#475569; line-height:1.45; margin:0 0 18px 0;">
-                    TripwireJS detected query velocity exceeding authorized human limits. 
-                    Session token for <strong>${inc.staffName || 'Maria Santos'}</strong> has been <strong>quarantined across Google Cloud</strong> in ${inc.containmentTimeMs || 18}ms.
+                    ${inc.reason || 'TripwireJS detected anomalous activity exceeding authorized human limits.'}
+                    Session token for <strong>${inc.staffName || 'Staff Member'}</strong> has been <strong>quarantined across Google Cloud</strong> in ${inc.containmentTimeMs || 18}ms.
                 </p>
 
                 <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 16px; margin-bottom:18px; display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:left; font-size:12px;">
@@ -369,10 +369,10 @@
                     <strong>Access Terminated:</strong> Session severed across Google Cloud. Contact business administrator Bossing Jeff to review and re-authorize this terminal.
                 </div>
 
-                <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-                    <button id="btnResetTripwireSession" style="background:#DC2626; color:#FFFFFF; border:none; font-weight:600; padding:9px 18px; border-radius:6px; cursor:pointer; font-size:12.5px;">
-                        Re-arm Terminal Session
-                    </button>
+                <div style="display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap;">
+                    <span style="background:#F1F5F9; border:1px solid #CBD5E1; color:#475569; font-weight:600; padding:9px 14px; border-radius:6px; font-size:12px;">
+                        🔒 Awaiting Administrator Restore in Tripwire SOC
+                    </span>
                     <button onclick="window.location.href='login.html'" style="background:#FFFFFF; border:1px solid #CBD5E1; color:#1E293B; font-weight:600; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:12.5px;">
                         Return to Sign-In
                     </button>
@@ -386,16 +386,8 @@
             </style>
         `;
 
-        // REVEAL MODAL ON SCREEN
+        // REVEAL MODAL ON SCREEN (UNLOCKS ONLY VIA ADMINISTRATOR RESTORE IN TRIPWIRE SOC)
         overlay.style.display = "flex";
-
-        // ATTACH EVENT LISTENER TO RE-ARM SESSION BUTTON
-        const resetBtn = document.getElementById("btnResetTripwireSession");
-        if (resetBtn) {
-            resetBtn.onclick = function () {
-                resetSession();
-            };
-        }
     }
 
 
