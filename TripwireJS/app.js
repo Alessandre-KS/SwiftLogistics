@@ -590,15 +590,46 @@ async function toggleStaffAccount(staffId) {
 }
 
 // RESTORE CURRENTLY QUARANTINED TERMINAL
-function handleRestore() {
+async function handleRestore() {
     const quarantined = staffList.find(s => !s.active);
     if (quarantined) {
-        toggleStaffAccount(quarantined.id);
-    } else if (activeIncident && activeIncident.staffId) {
-        toggleStaffAccount(activeIncident.staffId);
-    } else {
-        showToast("No active quarantined accounts found.");
+        await toggleStaffAccount(quarantined.id);
+        return;
     }
+
+    if (activeIncident && activeIncident.staffId) {
+        const target = staffList.find(s => s.id === activeIncident.staffId);
+        if (target && !target.active) {
+            await toggleStaffAccount(target.id);
+            return;
+        }
+    }
+
+    // Clear global kill-switch even when containment was triggered by TRK-0000 / velocity burst
+    if (db) {
+        try {
+            await db.collection("system_status").doc("tripwire").set({
+                isQuarantined: false,
+                status: "active",
+                timestamp: new Date().toISOString()
+            }, { merge: true });
+        } catch (statusErr) {
+            console.warn("System status restore notice:", statusErr.message);
+        }
+    }
+
+    try {
+        localStorage.setItem("tripwire_quarantine_sync", "active");
+    } catch (e) {}
+
+    logSecurityEvent(
+        "RESTORE",
+        (activeIncident && activeIncident.staffName) || "Terminal Session",
+        (activeIncident && activeIncident.staffId) || "system_status/tripwire",
+        "Kill-switch cleared and terminal re-authorized by Business Owner"
+    );
+    switchState("before");
+    showToast("Terminal re-authorized and cloud kill-switch cleared.");
 }
 
 // SMOOTH SCROLL DIRECTLY TO STAFF DIRECTORY TABLE

@@ -107,6 +107,7 @@
                         if (data.isQuarantined && !isQuarantined) {
                             console.warn("[TripwireJS] Cloud Kill-Switch signal received from Firestore.");
                             triggerContainment(data.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED", {
+                                fromRemote: true,
                                 reason: data.reason || "Robotic query velocity exceeded safe human threshold.",
                                 queryCount: data.recordsExposed || 31,
                                 velocity: "11.1 req/s (AUTOMATED)",
@@ -262,6 +263,26 @@
         try {
             localStorage.setItem("tripwire_quarantine_sync", "quarantined");
         } catch (e) {}
+
+        // BROADCAST CONTAINMENT STATE TO CLOUD FIRESTORE SO ADMIN SOC & ALL TERMINALS SYNC LIVE
+        if (!m.fromRemote && typeof firebase !== "undefined" && firebase.firestore) {
+            try {
+                firebase.firestore().collection("system_status").doc("tripwire").set({
+                    isQuarantined: true,
+                    status: "quarantined",
+                    incidentId: currentIncident.id,
+                    triggerType: currentIncident.triggerType,
+                    reason: currentIncident.reason,
+                    targetStaff: currentIncident.staffId,
+                    staffName: currentIncident.staffName,
+                    recordsExposed: currentIncident.recordsExposed,
+                    recordsProtected: currentIncident.recordsProtected,
+                    percentSafe: currentIncident.percentSafe,
+                    containmentTimeMs: currentIncident.containmentTimeMs,
+                    timestamp: new Date().toISOString()
+                }, { merge: true }).catch(function () {});
+            } catch (e) {}
+        }
 
         // DISPATCH NOTIFICATION TO REGISTERED VIOLATION CALLBACK IF DEFINED
         if (typeof config.onViolation === "function") {
