@@ -1148,10 +1148,36 @@ function listenToParcelsCloudSync() {
     }
 }
 
+// GENERATE UNIQUE SEQUENTIAL WAYBILL TRACKING NUMBER (NEVER TRK-0000)
+function generateTrackingNo() {
+    let maxNum = 1030;
+    const list = (Array.isArray(parcelsList) && parcelsList.length > 0) ? parcelsList : getLocalParcels();
+    list.forEach(p => {
+        const m = String(p.trackingNo || "").match(/^TRK-(\d+)$/i);
+        if (m) {
+            const n = parseInt(m[1], 10);
+            if (!isNaN(n) && n > maxNum) maxNum = n;
+        }
+    });
+    return `TRK-${maxNum + 1}`;
+}
+
+// MASK RECIPIENT PHONE NUMBER FOR RA 10173 DATA PRIVACY COMPLIANCE
+function maskPhoneNumber(phone) {
+    const raw = String(phone || "").trim();
+    if (!raw) return "0917-***-" + Math.floor(1000 + Math.random() * 9000);
+    if (raw.includes("*")) return raw;
+    const digits = raw.replace(/[^0-9]/g, "");
+    if (digits.length >= 8) {
+        return `${digits.slice(0, 4)}-***-${digits.slice(-4)}`;
+    }
+    return raw;
+}
+
 // REGISTER AND MANIFEST A NEW PARCEL SHIPMENT IN THE DATABASE
 async function addParcelRecord(parcelData) {
     // VARIABLES FOR SHIPMENT TRACKING IDENTIFIERS AND DISTANCE
-    const newTracking = parcelData.trackingNo || generateTrackingNo();          // UNIQUE CONSIGNMENT IDENTIFIER (E.G. TRK-202611-XXXX)
+    const newTracking = parcelData.trackingNo || generateTrackingNo();          // UNIQUE CONSIGNMENT IDENTIFIER (E.G. TRK-1031)
     const coords = (parcelData.lat && parcelData.lng)                           // RESOLVE DESTINATION LATITUDE AND LONGITUDE
         ? { lat: parcelData.lat, lng: parcelData.lng }                          // USE EXPLICIT COURIER PINNED COORDINATES
         : getCityCoordinates(parcelData.city, parcelData.barangay);             // FALLBACK TO BARANGAY / CITY PRESET COORDINATES
@@ -1180,7 +1206,7 @@ async function addParcelRecord(parcelData) {
     const newRecord = {
         trackingNo: newTracking,                                                // CONSIGNMENT TRACKING NUMBER
         name: parcelData.name,                                                  // RECIPIENT FULL NAME
-        phone: parcelData.phone || "0917-***-" + Math.floor(1000 + Math.random() * 9000), // MASKED CONTACT NUMBER (DATA PRIVACY ACT)
+        phone: maskPhoneNumber(parcelData.phone),                               // MASKED CONTACT NUMBER (DATA PRIVACY ACT)
         city: parcelData.city || "Lipa City, Batangas",                         // DESTINATION MUNICIPALITY
         barangay: parcelData.barangay || "",                                    // LOCAL DESTINATION BARANGAY
         addressDetails: parcelData.addressDetails || "",                        // STREET / UNIT / BUILDING SPECIFICS
@@ -1237,12 +1263,18 @@ async function addParcelRecord(parcelData) {
 }
 
 // UPDATE TRANSIT STATUS AND ASSIGNED COURIER FOR A SPECIFIC CONSIGNMENT
-async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = "", driverVehicle = "", assignedDriverId = "") {
+async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = "", driverVehicle = "", assignedDriverId = "", extraFields = {}) {
     const item = parcelsList.find(p => p.trackingNo === trackingNo);            // FIND MATCHING CONSIGNMENT IN RUNTIME CACHE
     if (item) {
         item.status = newStatus;                                                // ASSIGN NEW TRANSIT LIFECYCLE STATUS
-        if (newStatus.includes("Delivered")) {
+        if (newStatus.includes("Delivered") || newStatus.includes("Waiting") || newStatus.includes("Hub")) {
             item.deliveryStarted = false;
+            item.deliveryStartedAt = null;
+        }
+        if (newStatus.includes("Delivered")) {
+            item.deliveredAt = (extraFields && extraFields.deliveredAt) || new Date().toISOString();
+            if (extraFields && extraFields.receivedBy) item.receivedBy = extraFields.receivedBy;
+            if (extraFields && extraFields.proofRemarks !== undefined) item.proofRemarks = extraFields.proofRemarks;
         }
         if (assignedDriver) {
             item.assignedDriver = assignedDriver;                               // ASSIGN DESIGNATED FIELD COURIER NAME
@@ -2236,8 +2268,9 @@ function openBookParcelModal() {
     const m = document.getElementById("bookParcelModal");
     if (!m) return;
 
-    // AUTO-FILL USER PROFILE DATA UPON MODAL OPEN
+    // AUTO-FILL USER PROFILE DATA UPON MODAL OPEN & RESET PAYMENT FIELD STATE
     autoFillUserProfileInBookingForm();
+    handlePaymentMethodChange(document.getElementById("newPaymentMethod")?.value || "COD");
     updateBookingCalculations();
 
     m.style.display = "flex";
@@ -2267,7 +2300,7 @@ async function handleBookParcelSubmit(e) {
     const weight = parseFloat(document.getElementById("newWeightKg")?.value || 2.0);
     const items = parseInt(document.getElementById("newItemCount")?.value || 1, 10);
     if (weight > 50 || items > 15) {
-        showToast("Cannot book: Cargo weight exceeds 50 kg maximum capacity limit.", "warning");
+        showToast("Cannot book: Cargo exceeds maximum capacity limit (50 kg / 15 pieces).", "warning");
         return;
     }
 
@@ -2347,6 +2380,7 @@ async function handleBookParcelSubmit(e) {
     renderManifestTable();
     quickLookup(newRec.trackingNo);
     e.target.reset();
+    handlePaymentMethodChange("COD");
 }
 
 // ============================================================================

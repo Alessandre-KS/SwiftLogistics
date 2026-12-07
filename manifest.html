@@ -419,14 +419,14 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.4.0"></script>
+    <script src="app.js?v=4.6.0"></script>
 
     <script>
         // ============================================================================
         // SECTION 1: CONSIGNMENT MANIFEST STATE VARIABLES
         // ============================================================================
         let currentSelectedPayment = "COD";                                     // ACTIVE PAYMENT METHOD (COD, DEBIT, GCASH)
-        let autoTrackingNo = "TRK-" + Math.floor(1031 + Math.random() * 50);    // DYNAMIC UNIQUE WAYBILL REFERENCE NUMBER
+        let autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : ("TRK-" + Math.floor(2000 + Math.random() * 7999));
         let manifestMap = null;                                                 // LEAFLET MAP OBJECT FOR ADDRESS PINPOINTING
         let hubMarker = null;                                                   // LEAFLET MARKER PIN FOR UB LIPA CENTRAL HUB
         let destMarker = null;                                                  // DRAGGABLE LEAFLET MARKER PIN FOR CONSIGNEE
@@ -446,6 +446,11 @@
                 window.location.href = "login.html";
                 return;
             }
+            if (session.role && (session.role.toLowerCase().includes("driver") || session.role.toLowerCase().includes("rider"))) {
+                window.location.href = "driver.html";
+                return;
+            }
+            autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : autoTrackingNo;
 
             // STEP 2: DISPLAY ACTIVE DISPATCHER NAME ON TOP NAVIGATION BAR
             const opEl = document.getElementById("activeOperatorName");
@@ -1054,7 +1059,7 @@
         // RESET ALL FORM FIELDS AND GENERATE FRESH TRACKING CODE
         function resetEncoderForm() {
             document.getElementById("fullManifestForm").reset();
-            autoTrackingNo = "TRK-" + Math.floor(1031 + Math.random() * 50);
+            autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : ("TRK-" + Math.floor(2000 + Math.random() * 7999));
             document.getElementById("liveGeneratedTracking").innerText = autoTrackingNo;
             document.getElementById("stickerTracking").innerText = autoTrackingNo;
             selectPaymentMethod("COD");

@@ -498,7 +498,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.4.0"></script>
+    <script src="app.js?v=4.6.0"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -552,9 +552,11 @@
                 vehicleEl.innerText = `${emoji} ${vType}`;
             }
 
-            // Detect if logged-in user has management / dispatcher privileges
+            // Detect if logged-in user has management / dispatcher privileges or explicit monitor mode
             const roleLower = (driverSession.role || "").toLowerCase();
+            const forceMonitor = new URLSearchParams(window.location.search).get("mode") === "monitor";
             isManagementMode = !!(
+                forceMonitor ||
                 roleLower.includes("management") ||
                 roleLower.includes("dispatcher") ||
                 roleLower.includes("admin") ||
@@ -586,8 +588,8 @@
                 await setupManagementFleetMonitor();
             } else {
                 renderDriverRunSheet();
+                startDriverLocationBroadcasting();
             }
-            startDriverLocationBroadcasting();
 
             // Real-time listeners for cross-device parcel updates & telemetry
             window.addEventListener("swift_parcels_cloud_synced", () => {
@@ -1537,43 +1539,53 @@
         //           records COD cash collected, and updates Cloud Firestore /parcels.
         // ============================================================================
         async function submitDeliveryProof() {
-            // STEP 1: VERIFY PENDING TRACKING NUMBER IS VALID
+            // STEP 1: VERIFY PENDING TRACKING NUMBER & RECIPIENT NAME ARE VALID
             if (!pendingDeliverTracking) return;
+            const receivedBy = (document.getElementById("proofModalReceivedBy")?.value || "").trim();
+            if (!receivedBy) {
+                showToast("Please enter the name of the person who received the package.", "warning");
+                return;
+            }
+            const proofRemarks = (document.getElementById("proofModalRemarks")?.value || "").trim();
+
             const btn = document.getElementById("btnConfirmDeliveryProof");
             btn.disabled = true;
             btn.innerText = "Logging Delivery...";
 
             const tracking = pendingDeliverTracking;
             const parcel = parcelsList.find(p => p.trackingNo === tracking);
-            if (parcel) {
-                parcel.status = "Delivered";
-                parcel.deliveryStarted = false;
+            try {
+                if (parcel) {
+                    parcel.status = "Delivered";
+                    parcel.deliveryStarted = false;
+                    parcel.deliveryStartedAt = null;
+                }
+                if (activeInRouteTracking === tracking) {
+                    activeInRouteTracking = null;
+                }
+
+                // STEP 2: UPDATE STATUS IN CLOUD FIRESTORE & LOCAL DATABASE VIA APP.JS
+                const driverToUse = (isManagementMode && activeInspectedDriver && activeInspectedDriver.id !== "all") ? activeInspectedDriver : driverSession;
+                await updateParcelStatusRecord(
+                    tracking,
+                    "Delivered",
+                    driverToUse.name,
+                    driverToUse.vehicleType,
+                    driverToUse.uid || driverToUse.id,
+                    { receivedBy, proofRemarks }
+                );
+
+                // STEP 3: CLOSE MODAL DIALOG & DISPLAY CONFIRMATION TOAST
+                closeDriverProofModal();
+                showToast(`Consignment ${tracking} marked as Delivered! COD collected: ${parcel?.cod || '₱0.00'}`);
+                renderDriverRunSheet();
+
+                // STEP 4: BROADCAST UPDATED REMAINING STOPS TO FLEET RADAR
+                if (typeof window.broadcastDriverLocationNow === "function") window.broadcastDriverLocationNow();
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Confirm & Log Delivery";
             }
-            if (activeInRouteTracking === tracking) {
-                activeInRouteTracking = null;
-            }
-
-            // STEP 2: UPDATE STATUS IN CLOUD FIRESTORE & LOCAL DATABASE VIA APP.JS
-            const driverToUse = (isManagementMode && activeInspectedDriver && activeInspectedDriver.id !== "all") ? activeInspectedDriver : driverSession;
-            await updateParcelStatusRecord(
-                tracking, 
-                "Delivered", 
-                driverToUse.name, 
-                driverToUse.vehicleType, 
-                driverToUse.uid || driverToUse.id
-            );
-
-            // STEP 3: RESET BUTTON AND CLOSE MODAL DIALOG
-            btn.disabled = false;
-            btn.innerText = "Confirm & Log Delivery";
-            closeDriverProofModal();
-
-            // STEP 4: DISPLAY CONFIRMATION TOAST AND RE-RENDER RUNSHEET
-            showToast(`Consignment ${tracking} marked as Delivered! COD collected: ${parcel?.cod || '₱0.00'}`);
-            renderDriverRunSheet();
-
-            // STEP 5: BROADCAST UPDATED REMAINING STOPS TO FLEET RADAR
-            if (typeof window.broadcastDriverLocationNow === "function") window.broadcastDriverLocationNow();
         }
 
         // ============================================================================
@@ -1631,18 +1643,20 @@
             const reason = document.getElementById("attemptModalReason").value;
             const notes = document.getElementById("attemptModalNotes").value.trim();
 
-            const driverToUse = (isManagementMode && activeInspectedDriver && activeInspectedDriver.id !== "all") ? activeInspectedDriver : driverSession;
-            if (typeof logParcelDeliveryAttempt === "function") {
-                await logParcelDeliveryAttempt(tracking, reason, notes, driverToUse);
+            try {
+                const driverToUse = (isManagementMode && activeInspectedDriver && activeInspectedDriver.id !== "all") ? activeInspectedDriver : driverSession;
+                if (typeof logParcelDeliveryAttempt === "function") {
+                    await logParcelDeliveryAttempt(tracking, reason, notes, driverToUse);
+                }
+
+                closeDriverAttemptModal();
+                showToast(`Delivery attempt logged for ${tracking}. Reason: ${reason}`);
+                renderDriverRunSheet();
+                if (typeof window.broadcastDriverLocationNow === "function") window.broadcastDriverLocationNow();
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Log Failed Attempt";
             }
-
-            btn.disabled = false;
-            btn.innerText = "Log Failed Attempt";
-            closeDriverAttemptModal();
-
-            showToast(`Delivery attempt logged for ${tracking}. Reason: ${reason}`);
-            renderDriverRunSheet();
-            if (typeof window.broadcastDriverLocationNow === "function") window.broadcastDriverLocationNow();
         }
 
         // ============================================================================
@@ -1766,12 +1780,14 @@
                 `;
             }
 
-            // Quick modal action callbacks (hidden for management view-only mode)
+            // Quick modal action callbacks (hidden for management view-only mode or completed/returned parcels)
             const btnDeliver = document.getElementById("dirModalDeliverBtn");
             const btnAttempt = document.getElementById("dirModalAttemptBtn");
-            const isStarted = !!(parcel.deliveryStarted || parcel.deliveryStartedAt || activeInRouteTracking === parcel.trackingNo);
+            const isDelivered = (parcel.status || "").includes("Delivered");
+            const isFailedMax = (parcel.attempts > 3) || (parcel.status || "").includes("Failed Delivery") || (parcel.status || "").includes("Max Attempts Exceeded");
+            const isStarted = !isDelivered && !isFailedMax && !!(parcel.deliveryStarted || parcel.deliveryStartedAt || activeInRouteTracking === parcel.trackingNo);
 
-            if (isManagementMode) {
+            if (isManagementMode || isDelivered || isFailedMax) {
                 if (btnDeliver) btnDeliver.style.display = "none";
                 if (btnAttempt) btnAttempt.style.display = "none";
             } else if (!isStarted) {
