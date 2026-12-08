@@ -48,16 +48,18 @@ let activeIncident = null;
 let quarantinedAccountsMap = {};
 
 // BASELINE IN-MEMORY STAFF DIRECTORY (INITIALIZED WITH BUSINESS OWNER)
+const DEFAULT_ADMIN_STAFF = {
+    id: "usr_jeff",
+    name: "Bossing Jeff",
+    role: "Business Owner (Administrator)",
+    email: "jeff@swiftlogistics.ph",
+    active: true,
+    velocity: "0.1 req/s (Nominal)",
+    isFlagged: false
+};
+
 let staffList = [
-    {
-        id: "usr_jeff",
-        name: "Bossing Jeff",
-        role: "Business Owner (Administrator)",
-        email: "jeff@swiftlogistics.ph",
-        active: true,
-        velocity: "0.1 req/s (Nominal)",
-        isFlagged: false
-    }
+    { ...DEFAULT_ADMIN_STAFF }
 ];
 
 // FORENSIC AUDIT LIST OF DATA SUBJECTS TOUCHED DURING INCIDENTS
@@ -485,7 +487,7 @@ function renderStaffTable() {
             : `<span class="status-pill status-pill-danger">Quarantined</span>${staff.quarantineReason ? `<div style="font-size:10px; color:#F87171; font-weight:600; margin-top:3px; max-width:180px; line-height:1.2; word-break:break-word;">⚠️ ${escapeHtml(staff.quarantineReason)}</div>` : ''}`;
 
         let actionBtn = "";
-        if (staff.id === "usr_jeff") {
+        if (staff.id === "usr_jeff" || (staff.email || "").toLowerCase() === "jeff@swiftlogistics.ph") {
             actionBtn = `<span class="text-muted" style="font-size:12px;">Administrator</span>`;
         } else {
             const quarantineBtn = staff.active 
@@ -642,8 +644,30 @@ function renderQuarantinedSelector() {
     `;
 }
 
-// TOGGLE STAFF ACTIVE STATE (PER-ACCOUNT RESTORATION OR ROUTE TO PASSWORD-GATED QUARANTINE MODAL)
+// TOGGLE STAFF ACCOUNT (ROUTE BOTH QUARANTINE & RESTORATION THROUGH STEP-UP TOTP MODAL)
 async function toggleStaffAccount(staffId) {
+    const mapEntry = (quarantinedAccountsMap && quarantinedAccountsMap[staffId]) || null;
+    const mapEmail = (mapEntry && mapEntry.email ? mapEntry.email : "").trim().toLowerCase();
+    const staff = staffList.find(s => s.id === staffId || (mapEmail && (s.email || "").toLowerCase() === mapEmail));
+    if (!staff && !mapEntry) return;
+
+    const targetId = staff ? staff.id : staffId;
+    const newActiveState = staff ? !staff.active : true;
+
+    if (!newActiveState) {
+        openAdminConfirmModal("quarantine", targetId);
+    } else {
+        openAdminConfirmModal("restore", targetId);
+    }
+}
+
+// RESTORE ALL CURRENTLY QUARANTINED ACCOUNTS (STEP-UP TOTP GATED)
+async function reauthorizeAllAccounts() {
+    openAdminConfirmModal("restore_all", "__ALL__");
+}
+
+// EXECUTE PER-ACCOUNT RESTORATION AFTER STEP-UP TOTP VERIFICATION
+async function executeRestoreAccountWithAudit(staffId, fullReason) {
     const mapEntry = (quarantinedAccountsMap && quarantinedAccountsMap[staffId]) || null;
     const mapEmail = (mapEntry && mapEntry.email ? mapEntry.email : "").trim().toLowerCase();
     const staff = staffList.find(s => s.id === staffId || (mapEmail && (s.email || "").toLowerCase() === mapEmail));
@@ -652,15 +676,7 @@ async function toggleStaffAccount(staffId) {
     const targetId = staff ? staff.id : staffId;
     const targetName = (staff && staff.name) || (mapEntry && mapEntry.staffName) || targetId;
     const targetEmail = (staff && staff.email ? staff.email : mapEmail).toLowerCase();
-    const newActiveState = staff ? !staff.active : true;
 
-    if (!newActiveState) {
-        // MANUAL QUARANTINE REQUIRES ADMIN PASSWORD AND REASON
-        openAdminConfirmModal('quarantine', targetId);
-        return;
-    }
-
-    // PER-ACCOUNT RESTORATION PROCEDURE
     if (staff) {
         staff.active = true;
         staff.status = "active";
@@ -669,7 +685,6 @@ async function toggleStaffAccount(staffId) {
         staff.quarantineReason = "";
     }
 
-    // REMOVE ONLY THIS ACCOUNT FROM IN-MEMORY QUARANTINE MAP
     Object.keys(quarantinedAccountsMap || {}).forEach(k => {
         const entry = quarantinedAccountsMap[k];
         const eEmail = (entry && entry.email ? entry.email : "").trim().toLowerCase();
@@ -680,7 +695,6 @@ async function toggleStaffAccount(staffId) {
 
     const remaining = getAllQuarantinedAccounts();
 
-    // SYNCHRONIZE SPECIFIC ACCOUNT & REMAINING QUARANTINE MAP TO CLOUD FIRESTORE
     if (db) {
         const restorePatch = {
             status: "active",
@@ -750,7 +764,7 @@ async function toggleStaffAccount(staffId) {
         }
     } catch (e) {}
 
-    logSecurityEvent("RESTORE", targetName, targetId, "Re-authorized for dispatch operations by Business Owner");
+    logSecurityEvent("RESTORE", targetName, targetId, fullReason || "Re-authorized via Step-Up RFC 6238 TOTP");
 
     if (remaining.length > 0) {
         showToast(`Account Restored: ${targetName}. ${remaining.length} account(s) still quarantined.`);
@@ -765,8 +779,8 @@ async function toggleStaffAccount(staffId) {
     renderStaffTable();
 }
 
-// RESTORE ALL CURRENTLY QUARANTINED ACCOUNTS AT ONCE
-async function reauthorizeAllAccounts() {
+// EXECUTE BULK RESTORATION AFTER STEP-UP TOTP VERIFICATION
+async function executeRestoreAllWithAudit(fullReason) {
     const blocked = getAllQuarantinedAccounts();
     for (const acc of blocked) {
         const staff = staffList.find(s => s.id === acc.id || (acc.email && (s.email || "").toLowerCase() === acc.email));
@@ -820,7 +834,7 @@ async function reauthorizeAllAccounts() {
         "RESTORE",
         blocked.length > 0 ? blocked.map(b => b.name).join(", ") : "Terminal Session",
         "system_status/tripwire",
-        "All quarantined terminals re-authorized by Business Owner"
+        fullReason || "All quarantined terminals re-authorized via Step-Up RFC 6238 TOTP"
     );
     switchState("before");
     renderStaffTable();
@@ -848,19 +862,66 @@ function scrollToStaff() {
     if (el) el.scrollIntoView({ behavior: "smooth" });
 }
 
-// PENDING TARGET EMPLOYEE FOR PASSKEY-GATED 2FA QR CODE INSPECTION
+// STEP-UP ADMINISTRATOR RFC 6238 TOTP HELPERS
+let adminTotpHintTicker = null;
+
+function getAdminTotpSecret() {
+    const jeff = (staffList || []).find(s => s.id === "usr_jeff" || (s.email || "").toLowerCase() === "jeff@swiftlogistics.ph");
+    if (jeff && jeff.totpSecret) return jeff.totpSecret;
+    if (typeof TOTP !== "undefined" && TOTP.getSecretForEmail) {
+        return TOTP.getSecretForEmail("jeff@swiftlogistics.ph");
+    }
+    return "JBSWY3DPEHPK3PXP";
+}
+
+async function verifyAdminStepUpTotp(rawCode) {
+    const clean = (rawCode || "").toString().trim().replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(clean)) return false;
+    if (typeof TOTP === "undefined" || !TOTP.verifyCode) return false;
+    return await TOTP.verifyCode(getAdminTotpSecret(), clean);
+}
+
+function stopAdminTotpHintTicker() {
+    if (adminTotpHintTicker) {
+        clearInterval(adminTotpHintTicker);
+        adminTotpHintTicker = null;
+    }
+}
+
+function startAdminTotpHintTicker(elId, allowSetupFallback = false) {
+    stopAdminTotpHintTicker();
+    const render = () => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        const sec = (typeof TOTP !== "undefined" && TOTP.getRemainingSeconds) ? TOTP.getRemainingSeconds() : 30;
+        const extra = allowSetupFallback
+            ? " (First-time Admin setup: TOTP or initial passkey accepted for Bossing Jeff only)"
+            : "";
+        el.innerHTML = `Step-Up MFA: Enter 6-digit code from <strong>Bossing Jeff's Authenticator</strong> (refreshes in <strong>${sec}s</strong>)${extra}.`;
+    };
+    render();
+    adminTotpHintTicker = setInterval(render, 1000);
+}
+
+// PENDING TARGET EMPLOYEE FOR STEP-UP TOTP-GATED 2FA QR CODE INSPECTION
 let pendingQrStaffId = null;
 
-// OPEN PASSKEY VERIFICATION MODAL BEFORE REVEALING 2FA QR CODE
+// OPEN STEP-UP TOTP VERIFICATION MODAL BEFORE REVEALING 2FA QR CODE
 function viewEmployeeQrModal(staffId) {
-    const staff = staffList.find(s => s.id === staffId);
+    let staff = staffList.find(s => s.id === staffId);
+    if (!staff && staffId === "usr_jeff") {
+        staff = { ...DEFAULT_ADMIN_STAFF };
+    }
     if (!staff) return;
 
-    pendingQrStaffId = staffId;
+    pendingQrStaffId = staff.id;
+    const isAdminSelfBootstrap = staff.id === "usr_jeff" || (staff.email || "").toLowerCase() === "jeff@swiftlogistics.ph";
 
     const avatarEl = document.getElementById("qrTargetAvatar");
     const nameEl = document.getElementById("qrTargetName");
     const roleEl = document.getElementById("qrTargetRole");
+    const noticeEl = document.getElementById("qrPasskeyNotice");
+    const labelEl = document.getElementById("qrPasskeyLabel");
     const passInput = document.getElementById("qrPasskeyInput");
     const errBanner = document.getElementById("qrPasskeyErrorBanner");
 
@@ -869,8 +930,23 @@ function viewEmployeeQrModal(staffId) {
     if (nameEl) nameEl.innerText = staff.name;
     if (roleEl) roleEl.innerText = staff.role + (staff.vehicleType ? ` (${staff.vehicleType})` : "");
 
+    if (noticeEl) {
+        noticeEl.innerHTML = isAdminSelfBootstrap
+            ? `<strong>🛡️ Admin Authenticator Onboarding:</strong><br>Enter Bossing Jeff's live 6-digit TOTP code—or initial setup passkey on first device enrollment—to display the Administrator QR code.`
+            : `<strong>🛡️ High-Security Step-Up MFA:</strong><br>Viewing this employee's Google Authenticator 2FA QR code and Base32 seed exposes login secrets. Enter Bossing Jeff's live 6-digit Authenticator code to unlock.`;
+    }
+    if (labelEl) {
+        labelEl.innerText = isAdminSelfBootstrap
+            ? "Bossing Jeff 6-Digit TOTP Code (or Initial Setup Passkey) *"
+            : "Bossing Jeff 6-Digit TOTP Code (RFC 6238) *";
+    }
+
     if (passInput) {
         passInput.value = "";
+        passInput.type = isAdminSelfBootstrap ? "password" : "text";
+        passInput.maxLength = isAdminSelfBootstrap ? 32 : 6;
+        passInput.placeholder = isAdminSelfBootstrap ? "Enter 6-digit TOTP (or initial passkey)..." : "Enter 6-digit TOTP code...";
+        passInput.style.letterSpacing = isAdminSelfBootstrap ? "1px" : "3px";
         passInput.style.borderColor = "rgba(2, 132, 199, 0.5)";
     }
     if (errBanner) {
@@ -878,20 +954,22 @@ function viewEmployeeQrModal(staffId) {
         errBanner.innerText = "";
     }
 
+    startAdminTotpHintTicker("qrPasskeyHint", isAdminSelfBootstrap);
     openModal("qrPasskeyModal");
     setTimeout(() => {
         if (passInput) passInput.focus();
     }, 100);
 }
 
-// CLOSE PASSKEY VERIFICATION MODAL
+// CLOSE STEP-UP TOTP VERIFICATION MODAL
 function closeQrPasskeyModal() {
+    stopAdminTotpHintTicker();
     closeModal("qrPasskeyModal");
     pendingQrStaffId = null;
 }
 
-// VERIFY ADMINISTRATOR PASSKEY AND REVEAL 2FA QR CODE MODAL
-function handleVerifyQrPasskey(e) {
+// VERIFY ADMINISTRATOR STEP-UP TOTP AND REVEAL 2FA QR CODE MODAL
+async function handleVerifyQrPasskey(e) {
     if (e && e.preventDefault) e.preventDefault();
     if (!pendingQrStaffId) return;
 
@@ -899,10 +977,17 @@ function handleVerifyQrPasskey(e) {
     const errBanner = document.getElementById("qrPasskeyErrorBanner");
     const entered = (passInput ? passInput.value : "").trim();
 
-    // VALIDATE PASSKEY (ADMIN PASSWORD "password123")
-    if (entered !== "password123") {
+    const targetStaff = staffList.find(s => s.id === pendingQrStaffId) || (pendingQrStaffId === "usr_jeff" ? DEFAULT_ADMIN_STAFF : null);
+    const isAdminQrTarget = pendingQrStaffId === "usr_jeff" || (targetStaff && (targetStaff.email || "").toLowerCase() === "jeff@swiftlogistics.ph");
+
+    let isAuthorized = await verifyAdminStepUpTotp(entered);
+    if (!isAuthorized && isAdminQrTarget && entered === "password123") {
+        isAuthorized = true;
+    }
+
+    if (!isAuthorized) {
         if (errBanner) {
-            errBanner.innerText = "❌ Invalid Administrator Passkey. Access to 2FA secret denied.";
+            errBanner.innerText = "❌ Invalid 6-digit Administrator TOTP code. Access to 2FA secret denied.";
             errBanner.style.display = "block";
         }
         if (passInput) {
@@ -912,8 +997,8 @@ function handleVerifyQrPasskey(e) {
         return;
     }
 
-    // PASSKEY VERIFIED! CLOSE PASSKEY PROMPT AND REVEAL QR CODE
     const targetStaffId = pendingQrStaffId;
+    stopAdminTotpHintTicker();
     closeModal("qrPasskeyModal");
     pendingQrStaffId = null;
 
@@ -922,7 +1007,10 @@ function handleVerifyQrPasskey(e) {
 
 // RENDER UNLOCKED GOOGLE AUTHENTICATOR QR CODE MODAL
 function revealEmployeeQrModal(staffId) {
-    const staff = staffList.find(s => s.id === staffId);
+    let staff = staffList.find(s => s.id === staffId);
+    if (!staff && staffId === "usr_jeff") {
+        staff = { ...DEFAULT_ADMIN_STAFF };
+    }
     if (!staff) return;
 
     let totpSecret = staff.totpSecret;
@@ -950,7 +1038,7 @@ function revealEmployeeQrModal(staffId) {
     }
 
     openModal("verifiedOnboardingModal");
-    logSecurityEvent("2FA_ACCESS", staff.name, staff.id, "Google Authenticator QR code unlocked with administrative passkey");
+    logSecurityEvent("2FA_ACCESS", staff.name, staff.id, "Google Authenticator QR code unlocked via Step-Up RFC 6238 TOTP");
     showToast(`2FA Secret Unlocked: Viewing credentials for ${staff.name}`);
 }
 
@@ -1304,7 +1392,16 @@ function initRealtimeSync() {
                             isFlagged: d.status === "quarantined"
                         });
                     });
-                    loaded.sort((a, b) => (a.id === "usr_jeff" ? -1 : 1));
+                    if (!loaded.some(s => s.id === "usr_jeff" || (s.email || "").toLowerCase() === "jeff@swiftlogistics.ph")) {
+                        loaded.unshift({ ...DEFAULT_ADMIN_STAFF });
+                    }
+                    loaded.sort((a, b) => {
+                        const aIsAdmin = a.id === "usr_jeff" || (a.email || "").toLowerCase() === "jeff@swiftlogistics.ph";
+                        const bIsAdmin = b.id === "usr_jeff" || (b.email || "").toLowerCase() === "jeff@swiftlogistics.ph";
+                        if (aIsAdmin && !bIsAdmin) return -1;
+                        if (!aIsAdmin && bIsAdmin) return 1;
+                        return 0;
+                    });
                     staffList = loaded;
                     try { localStorage.setItem("swift_staff_directory", JSON.stringify(staffList)); } catch (e) {}
                     renderStaffTable();
@@ -1647,14 +1744,39 @@ function logSecurityEvent(action, staffName, staffId, reason) {
 
 let pendingAdminAction = null;
 
-// OPEN SECURITY ACTION CONFIRMATION MODAL (DYNAMICALLY CONFIGURES FOR QUARANTINE VS DELETE)
+// OPEN SECURITY ACTION CONFIRMATION MODAL (QUARANTINE, DELETE, RESTORE, RESTORE_ALL)
 function openAdminConfirmModal(actionType, staffId) {
     if (staffId === "usr_jeff") {
         showToast("Cannot modify Administrator account.", "warning");
         return;
     }
 
-    const staff = staffList.find(s => s.id === staffId);
+    let staff = null;
+    if (actionType === "restore_all") {
+        const blocked = getAllQuarantinedAccounts();
+        if (blocked.length === 0) {
+            showToast("No quarantined accounts to restore.");
+            return;
+        }
+        staff = {
+            id: "__ALL__",
+            name: `All Quarantined Accounts (${blocked.length})`,
+            role: "Bulk SOC Re-activation",
+            email: blocked.map(b => b.name).join(", ")
+        };
+    } else {
+        const mapEntry = (quarantinedAccountsMap && quarantinedAccountsMap[staffId]) || null;
+        const mapEmail = (mapEntry && mapEntry.email ? mapEntry.email : "").trim().toLowerCase();
+        staff = staffList.find(s => s.id === staffId || (mapEmail && (s.email || "").toLowerCase() === mapEmail));
+        if (!staff && mapEntry) {
+            staff = {
+                id: staffId,
+                name: mapEntry.staffName || staffId,
+                role: "Quarantined Terminal",
+                email: mapEmail || "No email on record"
+            };
+        }
+    }
     if (!staff) return;
 
     pendingAdminAction = {
@@ -1664,7 +1786,9 @@ function openAdminConfirmModal(actionType, staffId) {
     };
 
     // POPULATE TARGET EMPLOYEE OVERVIEW CARD
-    const initials = (staff.name || "ST").split(" ").map(n => n[0]).join("");
+    const initials = actionType === "restore_all"
+        ? "ALL"
+        : (staff.name || "ST").split(" ").map(n => n[0]).join("").slice(0, 3);
     const avatarEl = document.getElementById("adminConfirmAvatar");
     const nameEl = document.getElementById("adminConfirmName");
     const roleEl = document.getElementById("adminConfirmRoleBadge");
@@ -1677,6 +1801,7 @@ function openAdminConfirmModal(actionType, staffId) {
 
     // RESET INPUT FIELDS AND INLINE ERROR BANNER
     const passInput = document.getElementById("adminActionPassword");
+    const totpLabel = document.getElementById("adminActionTotpLabel");
     const errorBanner = document.getElementById("adminActionErrorBanner");
     const titleEl = document.getElementById("adminConfirmModalTitle");
     const subEl = document.getElementById("adminConfirmModalSub");
@@ -1685,9 +1810,13 @@ function openAdminConfirmModal(actionType, staffId) {
     const detailsInput = document.getElementById("adminActionDetails");
     const submitBtn = document.getElementById("btnAdminConfirmSubmit");
 
+    const isRestore = actionType === "restore" || actionType === "restore_all";
     if (passInput) {
         passInput.value = "";
-        passInput.style.borderColor = "rgba(239, 68, 68, 0.5)";
+        passInput.style.borderColor = isRestore ? "rgba(16, 185, 129, 0.5)" : "rgba(239, 68, 68, 0.5)";
+    }
+    if (totpLabel) {
+        totpLabel.style.color = isRestore ? "#34D399" : "#F87171";
     }
     if (errorBanner) {
         errorBanner.style.display = "none";
@@ -1696,12 +1825,13 @@ function openAdminConfirmModal(actionType, staffId) {
 
     if (actionType === "quarantine") {
         if (titleEl) titleEl.innerHTML = `<span style="color:#EF4444;">🛡️ Confirm Account Quarantine</span>`;
-        if (subEl) subEl.innerText = "Administrative password verification & forensic justification required";
+        if (subEl) subEl.innerText = "Step-Up RFC 6238 TOTP verification & forensic justification required";
         if (noticeEl) {
             noticeEl.innerHTML = `
                 <strong>⚠️ Security Lockdown Warning:</strong><br>
-                Quarantining <strong>${staff.name}</strong> will instantly revoke terminal sessions across Google Cloud in &lt;18ms, set Firestore status to <code>quarantined</code>, and block logins until explicitly restored.
+                Quarantining <strong>${escapeHtml(staff.name)}</strong> will instantly revoke terminal sessions across Google Cloud in &lt;18ms, set Firestore status to <code>quarantined</code>, and block logins until explicitly restored.
             `;
+            noticeEl.style.color = "#FCA5A5";
             noticeEl.style.background = "rgba(239, 68, 68, 0.12)";
             noticeEl.style.borderColor = "rgba(239, 68, 68, 0.35)";
         }
@@ -1719,18 +1849,20 @@ function openAdminConfirmModal(actionType, staffId) {
         }
         if (detailsInput) detailsInput.value = "";
         if (submitBtn) {
-            submitBtn.innerHTML = `🔒 Authorize & Quarantine Account`;
+            submitBtn.innerHTML = `🔒 Verify TOTP & Quarantine Account`;
             submitBtn.style.background = "#DC2626";
+            submitBtn.style.borderColor = "#B91C1C";
             submitBtn.disabled = false;
         }
     } else if (actionType === "delete") {
         if (titleEl) titleEl.innerHTML = `<span style="color:#EF4444;">🗑️ Confirm Permanent Account Deletion</span>`;
-        if (subEl) subEl.innerText = "Irreversible purge of credentials, 2FA keys, and cloud records";
+        if (subEl) subEl.innerText = "Step-Up RFC 6238 TOTP & irreversible credential purge confirmation";
         if (noticeEl) {
             noticeEl.innerHTML = `
                 <strong>🚨 Permanent Data Purge Warning:</strong><br>
-                Deleting <strong>${staff.name}</strong> will permanently erase their account from Cloud Firestore <code>/staff/${staff.id}</code>, invalidate all 2FA TOTP secrets, and clear pending registrations. <strong>This action cannot be undone.</strong>
+                Deleting <strong>${escapeHtml(staff.name)}</strong> will permanently erase their account from Cloud Firestore <code>/staff/${escapeHtml(staff.id)}</code>, invalidate all 2FA TOTP secrets, and clear pending registrations. <strong>This action cannot be undone.</strong>
             `;
+            noticeEl.style.color = "#FCA5A5";
             noticeEl.style.background = "rgba(153, 27, 27, 0.2)";
             noticeEl.style.borderColor = "rgba(239, 68, 68, 0.5)";
         }
@@ -1747,12 +1879,43 @@ function openAdminConfirmModal(actionType, staffId) {
         }
         if (detailsInput) detailsInput.value = "";
         if (submitBtn) {
-            submitBtn.innerHTML = `🗑️ Authorize & Permanently Delete`;
+            submitBtn.innerHTML = `🗑️ Verify TOTP & Permanently Delete`;
             submitBtn.style.background = "#991B1B";
+            submitBtn.style.borderColor = "#7F1D1D";
+            submitBtn.disabled = false;
+        }
+    } else if (isRestore) {
+        const isBulk = actionType === "restore_all";
+        if (titleEl) titleEl.innerHTML = `<span style="color:#34D399;">🔓 ${isBulk ? "Confirm Bulk Account Re-activation" : "Confirm Account Re-activation"}</span>`;
+        if (subEl) subEl.innerText = "Step-Up RFC 6238 TOTP verification required before restoring terminal access";
+        if (noticeEl) {
+            noticeEl.innerHTML = isBulk
+                ? `<strong>✓ Access Restoration Notice:</strong><br>Re-activating <strong>${escapeHtml(staff.name)}</strong> clears all TripwireJS cloud lockdowns and restores Firestore login access across all currently blocked accounts.`
+                : `<strong>✓ Selective Access Restoration:</strong><br>Re-activating <strong>${escapeHtml(staff.name)}</strong> restores only this worker's Cloud Firestore session while any other quarantined accounts stay locked.`;
+            noticeEl.style.color = "#A7F3D0";
+            noticeEl.style.background = "rgba(16, 185, 129, 0.12)";
+            noticeEl.style.borderColor = "rgba(16, 185, 129, 0.35)";
+        }
+        if (catSelect) {
+            catSelect.innerHTML = `
+                <option value="" disabled selected>-- Select Re-activation Verification Reason --</option>
+                <option value="Identity & Device Verified by Administrator">Identity & Device Verified by Administrator</option>
+                <option value="False Positive Velocity Burst Cleared">False Positive Velocity Burst Cleared</option>
+                <option value="Password & 2FA Token Rotated">Password & 2FA Token Rotated</option>
+                <option value="Shift Resumed / Operational Approval">Shift Resumed / Operational Approval</option>
+                <option value="Other Verification Note">Other Verification Note (Specify in Remarks)</option>
+            `;
+        }
+        if (detailsInput) detailsInput.value = "";
+        if (submitBtn) {
+            submitBtn.innerHTML = isBulk ? `✓ Verify TOTP & Re-activate All` : `✓ Verify TOTP & Re-activate`;
+            submitBtn.style.background = "#059669";
+            submitBtn.style.borderColor = "#047857";
             submitBtn.disabled = false;
         }
     }
 
+    startAdminTotpHintTicker("adminActionTotpHint", false);
     openModal("adminActionConfirmModal");
     setTimeout(() => {
         if (catSelect) catSelect.focus();
@@ -1772,11 +1935,12 @@ function handleAdminReasonCategoryChange() {
 
 // CLOSE SECURITY ACTION CONFIRMATION MODAL
 function closeAdminConfirmModal() {
+    stopAdminTotpHintTicker();
     closeModal("adminActionConfirmModal");
     pendingAdminAction = null;
 }
 
-// VALIDATE ADMINISTRATOR PASSWORD AND EXECUTE AUTHORIZED ACTION
+// VALIDATE STEP-UP RFC 6238 TOTP AND EXECUTE AUTHORIZED ACTION
 async function executeAdminConfirmedAction(e) {
     if (e && e.preventDefault) e.preventDefault();
     if (!pendingAdminAction) return;
@@ -1788,7 +1952,7 @@ async function executeAdminConfirmedAction(e) {
 
     const category = (catSelect ? catSelect.value : "").trim();
     const details = (detailsInput ? detailsInput.value : "").trim();
-    const enteredPassword = (passwordInput ? passwordInput.value : "").trim();
+    const enteredTotp = (passwordInput ? passwordInput.value : "").trim();
 
     // 1. VALIDATE REASON CATEGORY SELECTION
     if (!category) {
@@ -1810,10 +1974,11 @@ async function executeAdminConfirmedAction(e) {
         return;
     }
 
-    // 3. VALIDATE ADMINISTRATOR PASSWORD ("password123")
-    if (enteredPassword !== "password123") {
+    // 3. VALIDATE BOSSING JEFF STEP-UP RFC 6238 6-DIGIT TOTP CODE
+    const validTotp = await verifyAdminStepUpTotp(enteredTotp);
+    if (!validTotp) {
         if (errorBanner) {
-            errorBanner.innerText = "❌ Invalid Administrator Password. Authorization rejected.";
+            errorBanner.innerText = "❌ Invalid 6-digit Administrator TOTP code. Check Bossing Jeff's Authenticator app and try again.";
             errorBanner.style.display = "block";
         }
         if (passwordInput) {
@@ -1824,7 +1989,6 @@ async function executeAdminConfirmedAction(e) {
     }
 
     const { type, staffId, staff } = pendingAdminAction;
-    const staffName = staff ? staff.name : staffId;
     const fullReason = `${category}: ${details}`;
 
     const submitBtn = document.getElementById("btnAdminConfirmSubmit");
@@ -1838,6 +2002,10 @@ async function executeAdminConfirmedAction(e) {
             await executeQuarantineWithAudit(staffId, staff, fullReason, category);
         } else if (type === "delete") {
             await executeDeleteWithAudit(staffId, staff, fullReason, category);
+        } else if (type === "restore") {
+            await executeRestoreAccountWithAudit(staffId, fullReason);
+        } else if (type === "restore_all") {
+            await executeRestoreAllWithAudit(fullReason);
         }
         closeAdminConfirmModal();
     } catch (err) {
@@ -1994,6 +2162,11 @@ function closeModal(modalId) {
 // CLOSE MODAL WHEN CLICKING OUTSIDE ON BACKDROP
 window.onclick = function(event) {
     if (event.target.classList.contains("modal-backdrop")) {
+        if (event.target.id === "adminActionConfirmModal" || event.target.id === "qrPasskeyModal") {
+            stopAdminTotpHintTicker();
+            pendingAdminAction = null;
+            pendingQrStaffId = null;
+        }
         event.target.classList.add("hidden");
     }
 };

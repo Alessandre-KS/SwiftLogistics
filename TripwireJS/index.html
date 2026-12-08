@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TripwireJS — Enterprise Threat Containment Console</title>
-    <link rel="stylesheet" href="style.css?v=5.3.0">
+    <link rel="stylesheet" href="style.css?v=5.4.1">
 </head>
 <body>
 
@@ -68,6 +68,9 @@
                 <span class="user-avatar-tag">BJ</span>
                 <span class="user-name">Bossing Jeff (Administrator)</span>
             </div>
+            <button type="button" class="btn btn-sm btn-outline" onclick="viewEmployeeQrModal('usr_jeff')" title="View Bossing Jeff's Google Authenticator QR Code">
+                📱 Admin QR
+            </button>
             <button type="button" class="btn btn-sm btn-outline" onclick="lockSocConsole()" title="Lock TripwireJS Admin SOC">
                 🔒 Lock SOC
             </button>
@@ -557,13 +560,13 @@
         </div>
     </div>
 
-    <!-- MODAL: PASSKEY VERIFICATION TO VIEW 2FA QR CODE -->
+    <!-- MODAL: STEP-UP TOTP VERIFICATION TO VIEW 2FA QR CODE -->
     <div id="qrPasskeyModal" class="modal-backdrop hidden">
         <div class="modal-card" style="max-width: 440px;">
             <div class="modal-top">
                 <div>
-                    <h3 class="modal-heading" style="color: #60A5FA;">🔐 Passkey Verification Required</h3>
-                    <p class="modal-sub">Administrative authorization required to access 2FA secrets</p>
+                    <h3 class="modal-heading" style="color: #60A5FA;">🔐 Step-Up TOTP Verification Required</h3>
+                    <p class="modal-sub">Bossing Jeff's 6-digit Authenticator code required to reveal 2FA QR secrets</p>
                 </div>
                 <button class="modal-x" onclick="closeQrPasskeyModal()">&times;</button>
             </div>
@@ -578,19 +581,19 @@
                     </div>
                 </div>
 
-                <div style="padding: 10px 14px; border-radius: 6px; font-size: 11.5px; line-height: 1.45; margin-bottom: 16px; background: rgba(2, 132, 199, 0.12); border: 1px solid rgba(2, 132, 199, 0.3); color: #BAE6FD;">
-                    <strong>🛡️ High-Security Action:</strong><br>
-                    Viewing this employee's Google Authenticator 2FA QR code and Base32 enrollment seed exposes primary login tokens. Enter the administrative passkey to unlock.
+                <div id="qrPasskeyNotice" style="padding: 10px 14px; border-radius: 6px; font-size: 11.5px; line-height: 1.45; margin-bottom: 16px; background: rgba(2, 132, 199, 0.12); border: 1px solid rgba(2, 132, 199, 0.3); color: #BAE6FD;">
+                    <strong>🛡️ High-Security Step-Up MFA:</strong><br>
+                    Viewing this employee's Google Authenticator 2FA QR code and Base32 seed exposes login secrets. Enter Bossing Jeff's live 6-digit Authenticator code to unlock.
                 </div>
 
                 <form id="qrPasskeyForm" onsubmit="handleVerifyQrPasskey(event)">
                     <div style="margin-bottom: 14px;">
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #CBD5E1; text-transform: uppercase; margin-bottom: 6px;">
-                            Administrator Passkey *
+                        <label id="qrPasskeyLabel" style="display: block; font-size: 11.5px; font-weight: 700; color: #CBD5E1; text-transform: uppercase; margin-bottom: 6px;">
+                            Bossing Jeff 6-Digit TOTP Code (RFC 6238) *
                         </label>
-                        <input type="password" id="qrPasskeyInput" class="settings-input font-mono" placeholder="Enter passkey to reveal QR code..." required autocomplete="current-password" style="width: 100%; border-color: rgba(2, 132, 199, 0.5);">
-                        <span style="font-size: 10.5px; color: var(--text-muted); display: block; margin-top: 4px;">
-                            Authorized Administrator: <strong>Bossing Jeff</strong>
+                        <input type="text" id="qrPasskeyInput" class="settings-input font-mono" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit TOTP code..." required autocomplete="one-time-code" style="width: 100%; letter-spacing: 3px; font-weight: 700; border-color: rgba(2, 132, 199, 0.5);">
+                        <span id="qrPasskeyHint" style="font-size: 10.5px; color: var(--text-muted); display: block; margin-top: 4px;">
+                            Step-Up MFA: Open Google/Microsoft Authenticator for <strong>Bossing Jeff</strong> (jeff@swiftlogistics.ph).
                         </span>
                     </div>
 
@@ -601,7 +604,7 @@
                     <div class="modal-bot" style="padding: 0; margin-top: 14px;">
                         <button type="button" class="btn btn-outline" onclick="closeQrPasskeyModal()">Cancel</button>
                         <button type="submit" id="btnVerifyQrPasskey" class="btn btn-primary" style="font-weight: 700;">
-                            🔓 Verify & Reveal QR Code
+                            🔓 Verify TOTP & Reveal QR Code
                         </button>
                     </div>
                 </form>
@@ -715,13 +718,13 @@
         </div>
     </div>
 
-    <!-- MODAL: ADMIN CONFIRMATION FOR QUARANTINE & DELETION (PASSWORD & REASON GATED) -->
+    <!-- MODAL: ADMIN CONFIRMATION FOR QUARANTINE, RESTORE & DELETION (STEP-UP TOTP & REASON GATED) -->
     <div id="adminActionConfirmModal" class="modal-backdrop hidden">
         <div class="modal-card" style="max-width: 520px;">
             <div class="modal-top">
                 <div>
                     <h3 class="modal-heading" id="adminConfirmModalTitle">Security Action Confirmation</h3>
-                    <p class="modal-sub" id="adminConfirmModalSub">Administrative authorization and reason required for audit compliance</p>
+                    <p class="modal-sub" id="adminConfirmModalSub">Step-Up RFC 6238 TOTP verification & forensic justification required</p>
                 </div>
                 <button class="modal-x" onclick="closeAdminConfirmModal()">&times;</button>
             </div>
@@ -761,14 +764,14 @@
                         <textarea id="adminActionDetails" class="settings-input" rows="2" placeholder="Provide detailed justification for statutory audit and event logging..." required style="width: 100%; resize: vertical;"></textarea>
                     </div>
 
-                    <!-- Administrator Password Authorization -->
+                    <!-- Administrator Step-Up TOTP Authorization -->
                     <div style="margin-bottom: 16px;">
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #F87171; text-transform: uppercase; margin-bottom: 6px;">
-                            Administrator Password *
+                        <label id="adminActionTotpLabel" style="display: block; font-size: 11.5px; font-weight: 700; color: #F87171; text-transform: uppercase; margin-bottom: 6px;">
+                            Bossing Jeff 6-Digit TOTP Code (RFC 6238) *
                         </label>
-                        <input type="password" id="adminActionPassword" class="settings-input font-mono" placeholder="Enter administrator password to authorize..." required autocomplete="current-password" style="width: 100%; border-color: rgba(239, 68, 68, 0.5);">
-                        <span style="font-size: 10.5px; color: var(--text-muted); display: block; margin-top: 4px;">
-                            Security Authorization: Verified by <strong>Bossing Jeff (Owner/Admin)</strong>.
+                        <input type="text" id="adminActionPassword" class="settings-input font-mono" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit TOTP code (e.g. 482910)..." required autocomplete="one-time-code" style="width: 100%; letter-spacing: 3px; font-weight: 700; border-color: rgba(239, 68, 68, 0.5);">
+                        <span id="adminActionTotpHint" style="font-size: 10.5px; color: var(--text-muted); display: block; margin-top: 4px;">
+                            Step-Up MFA: Enter rolling 6-digit code from <strong>Bossing Jeff's Authenticator</strong> (jeff@swiftlogistics.ph).
                         </span>
                     </div>
 
@@ -795,6 +798,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=2.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=5.3.0"></script>
+    <script src="app.js?v=5.4.1"></script>
 </body>
 </html>
