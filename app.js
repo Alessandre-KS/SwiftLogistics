@@ -1217,6 +1217,50 @@ function maskPhoneNumber(phone) {
     return raw;
 }
 
+// CHAIN-OF-CUSTODY ACTOR RESOLUTION & ACTIVITY TRAIL HELPERS
+function resolveParcelActor(override) {
+    const sess = (override && (override.name || override.email || override.uid))
+        ? override
+        : ((typeof getStaffSession === "function") ? getStaffSession() : null);
+    const name = (sess && sess.name) ? String(sess.name).trim() : "";
+    const email = (sess && sess.email) ? String(sess.email).trim() : "";
+    const uid = (sess && (sess.uid || sess.id)) ? String(sess.uid || sess.id).trim() : "";
+    const role = (sess && sess.role) ? String(sess.role).trim() : "";
+    return {
+        name: name || email || "Counter Staff",
+        email: email,
+        uid: uid,
+        role: role
+    };
+}
+
+function recordParcelActivity(item, message, statusValue, actorOverride) {
+    if (!item || typeof item !== "object") return null;
+    const actor = resolveParcelActor(actorOverride);
+    const nowIso = new Date().toISOString();
+    const entry = {
+        message: String(message || `${actor.name} updated ${item.trackingNo || "parcel"}`),
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorUid: actor.uid,
+        actorRole: actor.role,
+        status: statusValue || item.status || "",
+        timestamp: nowIso
+    };
+    if (!Array.isArray(item.activityLog)) {
+        item.activityLog = [];
+    }
+    item.activityLog.unshift(entry);
+    if (item.activityLog.length > 50) {
+        item.activityLog = item.activityLog.slice(0, 50);
+    }
+    item.lastUpdatedBy = actor.name;
+    item.lastUpdatedByEmail = actor.email;
+    item.lastActionMessage = entry.message;
+    item.lastActionAt = nowIso;
+    return entry;
+}
+
 // REGISTER AND MANIFEST A NEW PARCEL SHIPMENT IN THE DATABASE
 async function addParcelRecord(parcelData) {
     // VARIABLES FOR SHIPMENT TRACKING IDENTIFIERS AND DISTANCE
@@ -1257,7 +1301,7 @@ async function addParcelRecord(parcelData) {
         lat: coords.lat,                                                        // DESTINATION LATITUDE COORDINATE
         lng: coords.lng,                                                        // DESTINATION LONGITUDE COORDINATE
         distanceKm: dist,                                                       // ROAD DISTANCE FROM CENTRAL HUB IN KM
-        status: parcelData.status || (parcelData.assignedDriver ? "Out for Delivery" : "Waiting to be Assigned to Driver"), // INITIAL HUB WORKFLOW STATUS
+        status: parcelData.status || (parcelData.assignedDriver ? "Out for Delivery" : "Arrived at Hub"), // INITIAL HUB WORKFLOW STATUS
         assignedDriver: parcelData.assignedDriver || "",                        // DISPATCHED COURIER NAME
         driverVehicle: parcelData.driverVehicle || "",                          // COURIER VEHICLE PROFILE
         assignedDriverId: parcelData.assignedDriverId || "",                    // DISPATCHED COURIER STAFF ID
@@ -1286,6 +1330,18 @@ async function addParcelRecord(parcelData) {
         createdAt: parcelData.createdAt || new Date().toISOString()             // BOOKING MANIFEST CREATION TIMESTAMP
     };
 
+    const manifestActor = resolveParcelActor(
+        (parcelData.bookedByName || parcelData.bookedByEmail || parcelData.bookedByUid)
+            ? { name: parcelData.bookedByName, email: parcelData.bookedByEmail, uid: parcelData.bookedByUid }
+            : null
+    );
+    recordParcelActivity(
+        newRecord,
+        `${manifestActor.name} manifested ${newTracking} (${newRecord.status})`,
+        newRecord.status,
+        manifestActor
+    );
+
     // PREPEND NEW RECORD TO TOP OF RUNTIME ARRAY
     parcelsList.unshift(newRecord);
     saveLocalParcels(parcelsList);
@@ -1305,12 +1361,38 @@ async function addParcelRecord(parcelData) {
     return newRecord;
 }
 
+// SEQUENTIAL 5-STEP WORKFLOW STATE MACHINE (ONE STEP AT A TIME)
+const PARCEL_WORKFLOW_STEPS = [
+    "Arrived at Hub",
+    "Sorting Center",
+    "Waiting to be Assigned to Driver",
+    "Out for Delivery",
+    "Delivered & Signed"
+];
+
+function getParcelWorkflowStageIndex(status) {
+    const s = String(status || "").trim();
+    if (s.includes("Delivered")) return 4;
+    if (s.includes("Out for Delivery") || s.includes("Attempted Delivery") || s.includes("Failed Delivery")) return 3;
+    if (s.includes("Waiting")) return 2;
+    if (s.includes("Sorting") || s.includes("Transit")) return 1;
+    return 0;
+}
+
 // UPDATE TRANSIT STATUS AND ASSIGNED COURIER FOR A SPECIFIC CONSIGNMENT
 async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = "", driverVehicle = "", assignedDriverId = "", extraFields = {}) {
     const item = parcelsList.find(p => p.trackingNo === trackingNo);            // FIND MATCHING CONSIGNMENT IN RUNTIME CACHE
     if (item) {
+        const curIdx = getParcelWorkflowStageIndex(item.status);
+        const nextIdx = getParcelWorkflowStageIndex(newStatus);
+        if (nextIdx !== curIdx && nextIdx !== curIdx + 1) {
+            return false;
+        }
+        if (curIdx === 4 && nextIdx !== 4) {
+            return false;
+        }
         item.status = newStatus;                                                // ASSIGN NEW TRANSIT LIFECYCLE STATUS
-        if (newStatus.includes("Delivered") || newStatus.includes("Waiting") || newStatus.includes("Hub")) {
+        if (newStatus.includes("Delivered") || newStatus.includes("Waiting") || newStatus.includes("Hub") || newStatus.includes("Sorting")) {
             item.deliveryStarted = false;
             item.deliveryStartedAt = null;
         }
@@ -1318,7 +1400,7 @@ async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = 
             item.deliveredAt = (extraFields && extraFields.deliveredAt) || new Date().toISOString();
             if (extraFields && extraFields.receivedBy) item.receivedBy = extraFields.receivedBy;
             if (extraFields && extraFields.proofRemarks !== undefined) item.proofRemarks = extraFields.proofRemarks;
-            if (extraFields && typeof extraFields.proofPhoto === "string" && extraFields.proofPhoto.startsWith("data:image/")) {
+            if (extraFields && isSafePodDataUrl(extraFields.proofPhoto)) {
                 item.proofPhoto = extraFields.proofPhoto;
             }
             if (extraFields && extraFields.proofCapturedAt) {
@@ -1334,6 +1416,16 @@ async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = 
             item.driverVehicle = "";
             item.assignedDriverId = "";
         }
+
+        const moveActor = resolveParcelActor(extraFields && extraFields.actor);
+        let moveMsg = `${moveActor.name} moved ${trackingNo} to ${newStatus}`;
+        if ((newStatus || "").includes("Delivered")) {
+            moveMsg = `${moveActor.name} marked ${trackingNo} as ${newStatus}`;
+        } else if (assignedDriver) {
+            moveMsg = `${moveActor.name} moved ${trackingNo} to ${newStatus} (Assigned to ${assignedDriver})`;
+        }
+        recordParcelActivity(item, moveMsg, newStatus, moveActor);
+
         saveLocalParcels(parcelsList);                                          // CACHE UPDATED RECORD IN LOCAL STORAGE
         window.dispatchEvent(new CustomEvent("swift_parcels_updated", { detail: parcelsList }));
 
@@ -1402,6 +1494,14 @@ async function logParcelDeliveryAttempt(trackingNo, reason = "Customer Not Avail
         item.status = `Attempted Delivery (${currentAttemptNo}/3 - ${reason})`;
     }
 
+    const attemptActor = resolveParcelActor(driverSession);
+    recordParcelActivity(
+        item,
+        `${attemptActor.name} logged Attempt ${currentAttemptNo}/3 on ${trackingNo} (${reason})`,
+        item.status,
+        attemptActor
+    );
+
     // CACHE UPDATED RECORD IN LOCAL BROWSER STORAGE
     saveLocalParcels(parcelsList);
 
@@ -1437,6 +1537,14 @@ async function startParcelDelivery(trackingNo, driverSession = null) {
         if (!item.driverVehicle) item.driverVehicle = driverSession.vehicleType;
         if (!item.assignedDriverId) item.assignedDriverId = driverSession.uid;
     }
+
+    const startActor = resolveParcelActor(driverSession);
+    recordParcelActivity(
+        item,
+        `${startActor.name} started delivery for ${trackingNo} (Out for Delivery)`,
+        item.status,
+        startActor
+    );
 
     saveLocalParcels(parcelsList);
 
@@ -1715,18 +1823,23 @@ function updateTimeline(status) {
     const s4 = document.getElementById("tStep4");
     if (!s1 || !s2 || !s3 || !s4) return;
 
+    const st = status || "";
     s1.className = "timeline-step completed";
-    s2.className = "timeline-step completed";
+    s2.className = "timeline-step";
     s3.className = "timeline-step";
     s4.className = "timeline-step";
 
-    if (status.includes("Out for Delivery")) {
-        s3.className = "timeline-step active";
-    } else if (status.includes("Delivered")) {
+    if (st.includes("Delivered")) {
+        s2.className = "timeline-step completed";
         s3.className = "timeline-step completed";
         s4.className = "timeline-step completed";
-    } else {
+    } else if (st.includes("Out for Delivery")) {
+        s2.className = "timeline-step completed";
+        s3.className = "timeline-step active";
+    } else if (st.includes("Sorting") || st.includes("Transit") || st.includes("Waiting")) {
         s2.className = "timeline-step active";
+    } else {
+        s1.className = "timeline-step active";
     }
 }
 
@@ -1854,6 +1967,42 @@ function renderParcelResultCard(found) {
             podSection.style.display = "none";
         }
     }
+
+    // RENDER PACKAGE MOVEMENT & CHAIN-OF-CUSTODY AUDIT TRAIL
+    const activityListEl = document.getElementById("cardActivityLogList");
+    if (activityListEl) {
+        const logEntries = Array.isArray(found.activityLog) && found.activityLog.length > 0
+            ? found.activityLog
+            : (found.lastActionMessage
+                ? [{ message: found.lastActionMessage, actorName: found.lastUpdatedBy || "", actorEmail: found.lastUpdatedByEmail || "", timestamp: found.lastActionAt || found.updatedAt || "" }]
+                : (found.bookedByName
+                    ? [{ message: `${found.bookedByName} manifested ${found.trackingNo} (${found.status || "Pending"})`, actorName: found.bookedByName, actorEmail: found.bookedByEmail || "", timestamp: found.createdAt || "" }]
+                    : []));
+
+        if (logEntries.length === 0) {
+            activityListEl.innerHTML = `<div style="font-size: 11.5px; color: #64748B;">No movement history recorded yet for this legacy record. Future updates will show who moved it here.</div>`;
+        } else {
+            activityListEl.innerHTML = logEntries.map((ev, idx) => {
+                let tsLabel = "";
+                if (ev.timestamp) {
+                    const d = new Date(ev.timestamp);
+                    tsLabel = Number.isNaN(d.getTime()) ? String(ev.timestamp) : d.toLocaleString();
+                }
+                const actorMeta = ev.actorEmail ? `(${escapeHtml(ev.actorEmail)})` : "";
+                return `
+                    <div style="background: #FFFFFF; border: 1px solid ${idx === 0 ? '#FDBA74' : '#E2E8F0'}; border-left: 3px solid ${idx === 0 ? '#EA580C' : '#94A3B8'}; border-radius: 6px; padding: 7px 10px;">
+                        <div style="font-size: 11.5px; font-weight: 700; color: #0F172A;">
+                            ${escapeHtml(ev.message)}
+                        </div>
+                        <div style="font-size: 10px; color: #64748B; margin-top: 2px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                            <span>${ev.actorName ? `Account: ${escapeHtml(ev.actorName)} ${actorMeta}` : ''}</span>
+                            <span>${escapeHtml(tsLabel)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+    }
 }
 
 // OPEN PROOF OF DELIVERY (POD) PHOTO LIGHTBOX VIEWER (USED IN INDEX.HTML & DRIVER.HTML)
@@ -1929,7 +2078,7 @@ function renderManifestTable() {
             if (activeTabFilter === "OUT") {
                 filtered = filtered.filter(p => (p.status || "").includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId));
             } else if (activeTabFilter === "HUB") {
-                filtered = filtered.filter(p => (p.status || "").includes("Hub") || (p.status || "").includes("Transit") || (p.status || "").includes("Pickup") || (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered")));
+                filtered = filtered.filter(p => (p.status || "").includes("Hub") || (p.status || "").includes("Sorting") || (p.status || "").includes("Transit") || (p.status || "").includes("Pickup") || (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered")));
             } else if (activeTabFilter === "DELIVERED") {
                 filtered = filtered.filter(p => (p.status || "").includes("Delivered"));
             }
@@ -1938,11 +2087,11 @@ function renderManifestTable() {
         } else if (statusDropdownVal === "Delivered") {
             filtered = filtered.filter(p => (p.status || "").includes("Delivered"));
         } else if (statusDropdownVal === "Waiting to be Assigned to Driver") {
-            filtered = filtered.filter(p => (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered")));
-        } else if (statusDropdownVal === "Arrived at Hub #04") {
+            filtered = filtered.filter(p => (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered") && !(p.status || "").includes("Hub") && !(p.status || "").includes("Sorting")));
+        } else if (statusDropdownVal === "Arrived at Hub" || statusDropdownVal === "Arrived at Hub #04") {
             filtered = filtered.filter(p => (p.status || "").includes("Hub"));
-        } else if (statusDropdownVal === "In Transit from Sorting Center") {
-            filtered = filtered.filter(p => (p.status || "").includes("Transit") || (p.status || "").includes("Sorting"));
+        } else if (statusDropdownVal === "Sorting Center" || statusDropdownVal === "In Transit from Sorting Center") {
+            filtered = filtered.filter(p => (p.status || "").includes("Sorting") || (p.status || "").includes("Transit"));
         } else if (statusDropdownVal === "Ready for Branch Pickup") {
             filtered = filtered.filter(p => (p.status || "").includes("Pickup"));
         } else {
@@ -1952,7 +2101,7 @@ function renderManifestTable() {
         if (activeTabFilter === "OUT") {
             filtered = filtered.filter(p => (p.status || "").includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId));
         } else if (activeTabFilter === "HUB") {
-            filtered = filtered.filter(p => (p.status || "").includes("Hub") || (p.status || "").includes("Transit") || (p.status || "").includes("Pickup") || (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered")));
+            filtered = filtered.filter(p => (p.status || "").includes("Hub") || (p.status || "").includes("Sorting") || (p.status || "").includes("Transit") || (p.status || "").includes("Pickup") || (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered")));
         } else if (activeTabFilter === "DELIVERED") {
             filtered = filtered.filter(p => (p.status || "").includes("Delivered"));
         }
@@ -2020,7 +2169,7 @@ function renderManifestTable() {
         let badgeColor = "background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;";
         if (statusStr.includes("Delivered")) {
             badgeColor = "background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;";
-        } else if (statusStr.includes("Hub") || statusStr.includes("Pickup") || statusStr.includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId)) {
+        } else if (statusStr.includes("Hub") || statusStr.includes("Sorting") || statusStr.includes("Pickup") || statusStr.includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId)) {
             badgeColor = "background:#FEF3C7; color:#B45309; border:1px solid #FDE68A;";
         }
 
@@ -2050,9 +2199,17 @@ function renderManifestTable() {
         const weightTag = `<div style="font-size:10px; color:var(--text-muted); margin-top:2px;">📦 ${escapeHtml(p.weightKg || 2.0)} kg &bull; ${escapeHtml(p.itemCount || 1)} pc(s)</div>`;
         const eddTag = `<div style="font-size:10px; color:#059669; font-weight:700; margin-top:2px;">📅 Est: ${escapeHtml(p.estimatedDeliveryDate || 'Tomorrow')}</div>`;
 
+        const stageIdx = getParcelWorkflowStageIndex(statusStr);
+        const isDelivered = stageIdx === 4;
+        const canBatchDispatch = stageIdx === 2;
+
         tr.innerHTML = `
             <td style="width: 34px; text-align: center;">
-                <input type="checkbox" class="parcel-checkbox" value="${escapeHtml(p.trackingNo || "")}" onchange="updateBatchDispatchBar()" style="cursor: pointer;">
+                ${isDelivered
+                    ? `<span title="Delivered — Locked from Dispatch" style="color:#059669; font-weight:700; font-size:12px;">✓</span>`
+                    : (canBatchDispatch
+                        ? `<input type="checkbox" class="parcel-checkbox" value="${escapeHtml(p.trackingNo || "")}" onchange="updateBatchDispatchBar()" style="cursor: pointer;">`
+                        : `<span title="Advance step-by-step to Step 3 (Waiting to be Assigned to Driver) before batch dispatch" style="color:#CBD5E1; font-weight:700; font-size:12px;">•</span>`)}
             </td>
             <td class="font-mono" style="font-weight:700; color:var(--courier-orange);">${escapeHtml(p.trackingNo || "")}</td>
             <td style="font-weight:600; color:var(--text-title);">${escapeHtml(p.name || "")}</td>
@@ -2075,11 +2232,16 @@ function renderManifestTable() {
                         </span>
                     </div>
                 ` : ''}
+                ${p.lastActionMessage ? `
+                    <div style="font-size:10px; color:#64748B; margin-top:3px; max-width:220px; line-height:1.25;">
+                        📝 ${escapeHtml(p.lastActionMessage)}
+                    </div>
+                ` : ''}
             </td>
             <td style="text-align:right;">
                 <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px;" onclick="quickLookup('${safeTrkAttr}', true)">Track</button>
-                <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px;" onclick="openUpdateStatusModal('${safeTrkAttr}')">Dispatch</button>
-                ${statusStr.includes("Delivered") && isSafePodDataUrl(p.proofPhoto) ? `
+                ${!isDelivered ? `<button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px;" onclick="openUpdateStatusModal('${safeTrkAttr}')">Dispatch</button>` : ''}
+                ${isDelivered && isSafePodDataUrl(p.proofPhoto) ? `
                     <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px; color:#047857; border-color:#A7F3D0; background:#ECFDF5;" onclick="openPodPhotoLightbox('${safeTrkAttr}')" title="View captured Proof of Delivery photo evidence">📷 Evidence</button>
                 ` : ''}
                 ${statusStr.includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId) ? `
@@ -2161,12 +2323,23 @@ async function confirmBatchDispatch() {
     const driverVehicle = parts[1] || "Motorcycle (Express 2-Wheeler)";
     const driverId = parts[2] || "";
 
-    for (const trk of checked) {
+    const dispatchable = checked.filter(trk => {
+        const p = parcelsList.find(x => x.trackingNo === trk);
+        return p && getParcelWorkflowStageIndex(p.status) === 2;
+    });
+    if (dispatchable.length === 0) {
+        clearBatchSelection();
+        showToast("Only consignments at Step 3 (Waiting to be Assigned to Driver) can be batch-dispatched.", "info");
+        return;
+    }
+
+    for (const trk of dispatchable) {
         await updateParcelStatusRecord(trk, "Out for Delivery", driverName, driverVehicle, driverId);
     }
 
     clearBatchSelection();
-    showToast(`Dispatched ${checked.length} consignments to ${driverName}! Route optimized.`);
+    const batchActor = resolveParcelActor();
+    showToast(`${batchActor.name} moved ${dispatchable.length} consignment(s) to Out for Delivery (Assigned to ${driverName}).`);
 
     if (typeof window.focusFleetRadarDriver === "function" && driverId) {
         window.focusFleetRadarDriver(driverId);
@@ -2177,7 +2350,7 @@ async function confirmBatchDispatch() {
 function updateKPIs() {
     const total = parcelsList.length;
     const out = parcelsList.filter(p => p.status.includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId)).length;
-    const hub = parcelsList.filter(p => p.status.includes("Hub") || p.status.includes("Transit") || p.status.includes("Pickup") || p.status.includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !p.status.includes("Delivered"))).length;
+    const hub = parcelsList.filter(p => (p.status || "").includes("Hub") || (p.status || "").includes("Sorting") || (p.status || "").includes("Transit") || (p.status || "").includes("Pickup") || (p.status || "").includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId && !(p.status || "").includes("Delivered"))).length;
     const delivered = parcelsList.filter(p => p.status.includes("Delivered")).length;
 
     let totalCod = 0;
@@ -2233,7 +2406,7 @@ function handleStatusFilterChange(val) {
     } else if (val === "Out for Delivery") {
         if (tabs[1]) tabs[1].classList.add("active");
         activeTabFilter = "OUT";
-    } else if (val.includes("Hub") || val.includes("Waiting") || val.includes("Transit") || val.includes("Pickup")) {
+    } else if (val.includes("Hub") || val.includes("Sorting") || val.includes("Waiting") || val.includes("Transit") || val.includes("Pickup")) {
         if (tabs[2]) tabs[2].classList.add("active");
         activeTabFilter = "HUB";
     } else if (val.includes("Delivered")) {
@@ -2569,10 +2742,18 @@ function closeTermsModal() {
     }
 }
 
+// TOGGLE DRIVER PICKER VISIBILITY IN UPDATE MODAL BASED ON SELECTED TRANSIT STAGE
+function toggleAssignCourierVisibility() {
+    const sel = document.getElementById("updateStatusSelect");
+    const group = document.getElementById("assignCourierGroup");
+    if (!sel || !group) return;
+    group.style.display = (sel.value === "Out for Delivery") ? "block" : "none";
+}
+
 // ============================================================================
 // OPEN STATUS & DISPATCH MODAL (ASSIGN COURIER OR UPDATE TRANSIT STAGE)
-// PURPOSE:  Populates current shipment status and queries approved couriers from
-//           Cloud Firestore to populate the assignment dropdown.
+// PURPOSE:  Populates current shipment status (enforcing 1-step advancement)
+//           and queries approved couriers from Cloud Firestore.
 // ============================================================================
 async function openUpdateStatusModal(trackingNo) {
     // STEP 1: STORE ACTIVE TRACKING NUMBER BEING EDITED
@@ -2580,14 +2761,32 @@ async function openUpdateStatusModal(trackingNo) {
 
     // STEP 2: LOCATE PARCEL RECORD IN RUNTIME ARRAY
     const found = parcelsList.find(p => p.trackingNo === trackingNo);
+    if (found && (found.status || "").includes("Delivered")) {
+        if (typeof showToast === "function") {
+            showToast("Consignment is already Delivered and locked from re-dispatch.", "info");
+        }
+        return;
+    }
     if (found) {
         document.getElementById("updateModalTrackingNo").innerText = found.trackingNo;
         document.getElementById("updateModalCustomerName").innerText = found.name;
-        let targetStatus = found.status || "Waiting to be Assigned to Driver";
-        if (targetStatus.includes("Waiting")) targetStatus = "Waiting to be Assigned to Driver";
-        else if (targetStatus.includes("Out for Delivery")) targetStatus = "Out for Delivery";
-        else if (targetStatus.includes("Delivered")) targetStatus = "Delivered & Signed";
-        document.getElementById("updateStatusSelect").value = targetStatus;
+
+        const curIdx = getParcelWorkflowStageIndex(found.status);
+        const nextIdx = Math.min(curIdx + 1, PARCEL_WORKFLOW_STEPS.length - 1);
+        const selEl = document.getElementById("updateStatusSelect");
+        if (selEl) {
+            Array.from(selEl.options).forEach(opt => {
+                const optIdx = getParcelWorkflowStageIndex(opt.value);
+                const allowSameDriverReassign = (curIdx === 3 && optIdx === 3);
+                opt.disabled = !(optIdx === nextIdx || allowSameDriverReassign);
+            });
+            selEl.value = PARCEL_WORKFLOW_STEPS[nextIdx];
+        }
+
+        const hintEl = document.getElementById("updateStatusStepHint");
+        if (hintEl) {
+            hintEl.innerText = `Current: ${curIdx + 1}. ${PARCEL_WORKFLOW_STEPS[curIdx]}  →  Next Step: ${nextIdx + 1}. ${PARCEL_WORKFLOW_STEPS[nextIdx]}`;
+        }
 
         // STEP 3: DYNAMICALLY POPULATE COURIER DRIVER SELECT DROPDOWN FROM FIRESTORE
         const driverSelect = document.getElementById("updateDriverSelect");
@@ -2605,6 +2804,8 @@ async function openUpdateStatusModal(trackingNo) {
                 driverSelect.appendChild(opt);
             });
         }
+
+        toggleAssignCourierVisibility();
     }
 
     // STEP 4: DISPLAY STATUS UPDATE MODAL
@@ -2633,8 +2834,26 @@ async function confirmStatusUpdate() {
     // STEP 1: VERIFY VALID TRACKING NUMBER IS SELECTED
     if (!editingTrackingNo) return;
 
-    // STEP 2: READ SELECTED STATUS AND DRIVER ASSIGNMENT
-    let newStatus = document.getElementById("updateStatusSelect").value;        // SELECTED NEW STATUS (E.G. OUT FOR DELIVERY)
+    const current = parcelsList.find(p => p.trackingNo === editingTrackingNo);
+    if (current && (current.status || "").includes("Delivered")) {
+        closeUpdateStatusModal();
+        if (typeof showToast === "function") {
+            showToast("Delivered consignments cannot be re-dispatched.", "info");
+        }
+        return;
+    }
+
+    // STEP 2: READ SELECTED STATUS AND VERIFY ONE-STEP SEQUENTIAL PROGRESSION
+    const newStatus = document.getElementById("updateStatusSelect").value;
+    const curIdx = current ? getParcelWorkflowStageIndex(current.status) : 0;
+    const nextIdx = getParcelWorkflowStageIndex(newStatus);
+    if (nextIdx !== curIdx + 1 && !(curIdx === 3 && nextIdx === 3)) {
+        if (typeof showToast === "function") {
+            showToast("Status must advance one step at a time.", "warning");
+        }
+        return;
+    }
+
     const driverSelect = document.getElementById("updateDriverSelect");         // DRIVER SELECTION DROPDOWN ELEMENT
     let assignedDriver = "";                                                    // ASSIGNED COURIER FULL NAME
     let driverVehicle = "";                                                     // ASSIGNED TRANSPORT VEHICLE TYPE
@@ -2646,20 +2865,35 @@ async function confirmStatusUpdate() {
         assignedDriverId = parts[2] || "";                                      // EXTRACT STAFF IDENTIFIER
     }
 
-    // STEP 3: ENFORCE CORE BUSINESS RULE
-    // IF STATUS IS "OUT FOR DELIVERY" BUT NO DRIVER IS SELECTED, REVERT TO "WAITING TO BE ASSIGNED"
-    if (newStatus.includes("Out for Delivery") && !assignedDriver) {
-        newStatus = "Waiting to be Assigned to Driver";
-        showToast("No courier selected. Status set to 'Waiting to be Assigned to Driver'.", "info");
+    // STEP 3: ENFORCE COURIER ASSIGNMENT BEFORE ENTERING "OUT FOR DELIVERY"
+    if (newStatus === "Out for Delivery" && !assignedDriver) {
+        if (typeof showToast === "function") {
+            showToast("Please select a courier driver before moving to Out for Delivery.", "warning");
+        }
+        return;
     }
 
     // STEP 4: PERSIST UPDATED STATUS AND DRIVER TO FIRESTORE AND LOCAL STORAGE
-    await updateParcelStatusRecord(editingTrackingNo, newStatus, assignedDriver, driverVehicle, assignedDriverId, { clearDriver: !assignedDriver });
+    const ok = await updateParcelStatusRecord(
+        editingTrackingNo,
+        newStatus,
+        newStatus === "Out for Delivery" ? assignedDriver : "",
+        newStatus === "Out for Delivery" ? driverVehicle : "",
+        newStatus === "Out for Delivery" ? assignedDriverId : "",
+        { clearDriver: false }
+    );
+    if (!ok) {
+        if (typeof showToast === "function") {
+            showToast("Invalid status transition.", "warning");
+        }
+        return;
+    }
 
     // STEP 5: CLOSE MODAL, NOTIFY OPERATOR, AND RE-RENDER MANIFEST TABLE
     closeUpdateStatusModal();
-    const driverNotice = assignedDriver ? ` and assigned to ${assignedDriver} (${driverVehicle})` : "";
-    showToast(`Status updated to "${newStatus}"${driverNotice}.`);
+    const updateActor = resolveParcelActor();
+    const driverNotice = (newStatus === "Out for Delivery" && assignedDriver) ? ` (Assigned to ${assignedDriver} - ${driverVehicle})` : "";
+    showToast(`${updateActor.name} moved ${editingTrackingNo} to "${newStatus}"${driverNotice}.`);
     renderManifestTable();
     if (currentSelectedTracking === editingTrackingNo) {
         quickLookup(editingTrackingNo);

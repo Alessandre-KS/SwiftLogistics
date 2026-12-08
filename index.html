@@ -149,10 +149,10 @@
                         <span>STAFF SESSION: ACTIVE</span>
                     </div>
 
-                    <button type="button" class="btn-courier-primary" onclick="openBookParcelModal()" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <a href="manifest.html" class="btn-courier-primary" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         Manifest New Shipment
-                    </button>
+                    </a>
 
                     <button type="button" class="btn-courier-outline btn-courier-sm" onclick="openTermsModal(event)" style="display: inline-flex; align-items: center; gap: 5px;">
                         <span>📜</span>
@@ -352,6 +352,21 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- PACKAGE MOVEMENT & CHAIN-OF-CUSTODY AUDIT TRAIL -->
+                    <div id="cardActivityLogSection" style="margin-top: 16px; padding: 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <div style="font-size: 12.5px; font-weight: 800; color: #0F172A;">
+                                📋 Package Movement & Audit Trail
+                            </div>
+                            <span style="font-size: 10px; font-weight: 700; color: #475569; background: #E2E8F0; padding: 2px 8px; border-radius: 12px;">
+                                Chain of Custody
+                            </span>
+                        </div>
+                        <div id="cardActivityLogList" style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 180px; overflow-y: auto;">
+                            <div style="font-size: 11.5px; color: #64748B;">No movement history recorded yet.</div>
+                        </div>
+                    </div>
                 </section>
 
                 <!-- LIVE COURIER FLEET RADAR & DISPATCH GPS MAP -->
@@ -420,14 +435,13 @@
                                     onchange="handleStatusFilterChange(this.value)"
                                     title="Filter or sort consignments by transit status"
                                 >
-                                    <optgroup label="Filter by Transit Status">
+                                    <optgroup label="Filter by Transit Status (5-Step Order)">
                                         <option value="ALL">All Transit Statuses</option>
-                                        <option value="Out for Delivery">🛵 Out for Delivery</option>
-                                        <option value="Waiting to be Assigned to Driver">⏳ Waiting for Assignment</option>
-                                        <option value="Arrived at Hub #04">🏢 Arrived at Hub #04</option>
-                                        <option value="In Transit from Sorting Center">🚛 In Transit from Sorting</option>
-                                        <option value="Ready for Branch Pickup">📦 Ready for Branch Pickup</option>
-                                        <option value="Delivered">✓ Delivered & Signed</option>
+                                        <option value="Arrived at Hub">1. Arrived at Hub</option>
+                                        <option value="Sorting Center">2. Sorting Center</option>
+                                        <option value="Waiting to be Assigned to Driver">3. Waiting to be Assigned to Driver</option>
+                                        <option value="Out for Delivery">4. Out for Delivery</option>
+                                        <option value="Delivered">5. Delivered & Signed</option>
                                     </optgroup>
                                     <optgroup label="Sort Manifest by Status">
                                         <option value="SORT_STATUS_GROUP">↕️ Sort: Group by Transit Status</option>
@@ -757,14 +771,14 @@
 
                 <div class="form-group-row">
                     <label class="form-label-custom">New Transit Status</label>
-                    <select id="updateStatusSelect" class="form-input-custom">
-                        <option value="Waiting to be Assigned to Driver">Waiting to be Assigned to Driver</option>
-                        <option value="Out for Delivery">Out for Delivery</option>
-                        <option value="Arrived at Hub #04">Arrived at Hub #04</option>
-                        <option value="In Transit from Sorting Center">In Transit from Sorting Center</option>
-                        <option value="Ready for Branch Pickup">Ready for Branch Pickup</option>
-                        <option value="Delivered & Signed">Delivered & Signed</option>
+                    <select id="updateStatusSelect" class="form-input-custom" onchange="toggleAssignCourierVisibility()">
+                        <option value="Arrived at Hub">1. Arrived at Hub</option>
+                        <option value="Sorting Center">2. Sorting Center</option>
+                        <option value="Waiting to be Assigned to Driver">3. Waiting to be Assigned to Driver</option>
+                        <option value="Out for Delivery">4. Out for Delivery</option>
+                        <option value="Delivered & Signed">5. Delivered & Signed</option>
                     </select>
+                    <div id="updateStatusStepHint" style="font-size: 11px; color: #0369A1; font-weight: 700; margin-top: 5px;"></div>
                 </div>
 
                 <div class="form-group-row" id="assignCourierGroup" style="margin-top: 14px;">
@@ -825,7 +839,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.1"></script>
+    <script src="app.js?v=4.9.5"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)

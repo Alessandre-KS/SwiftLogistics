@@ -419,7 +419,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.1"></script>
+    <script src="app.js?v=4.9.5"></script>
 
     <script>
         // ============================================================================
@@ -1034,7 +1034,7 @@
                 paymentMethod: currentSelectedPayment,                                          // PAYMENT MODE (COD / EWALLET / CARD)
                 paymentStatus: currentSelectedPayment === "COD" ? "pending_collection" : "paid", // CLEARANCE STATUS
                 cod: currentSelectedPayment === "COD" ? amount : `${currentSelectedPayment.toUpperCase()}: ${amount} (PAID)`, // REMITTANCE RECORD
-                status: "Arrived at Hub #04",                                                   // INITIAL LOGISTICS DOCK STATUS
+                status: "Arrived at Hub",                                                      // INITIAL LOGISTICS DOCK STATUS
                 paymentRef: payRef || null                                                      // PAYMENT REFERENCE CODE
             };
 
