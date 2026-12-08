@@ -45,6 +45,7 @@ try {
 // GLOBAL PORTAL INCIDENT STATE ("before" = NOMINAL MONITORING, "after" = CONTAINED BREACH)
 let currentState = "before";
 let activeIncident = null;
+let quarantinedAccountsMap = {};
 
 // BASELINE IN-MEMORY STAFF DIRECTORY (INITIALIZED WITH BUSINESS OWNER)
 let staffList = [
@@ -307,6 +308,15 @@ function switchState(mode, incidentData = null) {
                 </div>
             `;
         }
+        renderQuarantinedSelector();
+        const allBlocked = getAllQuarantinedAccounts();
+        if (allBlocked.length > 1) {
+            if (heroTitle) heroTitle.innerText = `Incident Contained: ${allBlocked.length} Accounts Quarantined`;
+            if (heroDesc) {
+                const names = allBlocked.map(a => `<strong>${escapeHtml(a.name)}</strong>`).join(", ");
+                heroDesc.innerHTML = `Multiple staff sessions severed (${names}). Select individual accounts below to re-activate or restore in Access Governance.`;
+            }
+        }
         if (unlockFooter) unlockFooter.style.display = "flex";
 
         // 6. RIGHT COLUMN: FORENSIC TELEMETRY AUDIT LOG
@@ -522,56 +532,216 @@ function renderStaffTable() {
     }).join("");
 }
 
-// TOGGLE STAFF ACTIVE STATE (RESTORATION OR ROUTE TO PASSWORD-GATED QUARANTINE MODAL)
-async function toggleStaffAccount(staffId) {
-    const staff = staffList.find(s => s.id === staffId);
-    if (!staff) return;
+function buildIncidentFromEntry(entry) {
+    const e = entry || {};
+    return {
+        id: e.incidentId || e.id || ("INC-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-001"),
+        timestamp: e.timestamp ? new Date(e.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString(),
+        triggerType: e.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED",
+        staffName: e.staffName || e.name || "Staff Member",
+        staffId: e.staffId || e.id || "usr_staff",
+        staffEmail: (e.email || "").toLowerCase(),
+        containmentTimeMs: e.containmentTimeMs || 18,
+        recordsExposed: e.recordsExposed !== undefined ? e.recordsExposed : 31,
+        recordsProtected: e.recordsProtected !== undefined ? e.recordsProtected : 4969,
+        percentSafe: e.percentSafe || "99.38%"
+    };
+}
 
-    const newActiveState = !staff.active;
+function getAllQuarantinedAccounts() {
+    const merged = [];
+    const seenIds = new Set();
+    const seenEmails = new Set();
 
-    if (!newActiveState) {
-        // MANUAL QUARANTINE REQUIRES ADMIN PASSWORD AND REASON
-        openAdminConfirmModal('quarantine', staffId);
+    Object.entries(quarantinedAccountsMap || {}).forEach(([key, entry]) => {
+        if (!entry || typeof entry !== "object") return;
+        const id = entry.staffId || key;
+        const email = (entry.email || "").trim().toLowerCase();
+        const staffMatch = staffList.find(s => s.id === id || (email && (s.email || "").toLowerCase() === email));
+        if (staffMatch && staffMatch.active) {
+            // Skip stale map entry if Firestore /staff shows active and no active flag
+            return;
+        }
+        if (seenIds.has(id) || (email && seenEmails.has(email))) return;
+        seenIds.add(id);
+        if (email) seenEmails.add(email);
+        merged.push({
+            id: id,
+            name: (staffMatch && staffMatch.name) || entry.staffName || id,
+            email: email || (staffMatch && staffMatch.email) || "",
+            reason: entry.reason || (staffMatch && staffMatch.quarantineReason) || "Security quarantine active",
+            velocity: entry.velocity || (staffMatch && staffMatch.velocity) || "0.0 req/s (Revoked)",
+            timestamp: entry.timestamp || "",
+            entry: entry
+        });
+    });
+
+    staffList.forEach(s => {
+        if (s.active || s.id === "usr_jeff") return;
+        const email = (s.email || "").trim().toLowerCase();
+        if (seenIds.has(s.id) || (email && seenEmails.has(email))) return;
+        seenIds.add(s.id);
+        if (email) seenEmails.add(email);
+        merged.push({
+            id: s.id,
+            name: s.name || s.id,
+            email: email,
+            reason: s.quarantineReason || "Quarantined by Administrator",
+            velocity: s.velocity || "0.0 req/s (Revoked)",
+            timestamp: "",
+            entry: null
+        });
+    });
+
+    return merged;
+}
+
+function renderQuarantinedSelector() {
+    if (!unlockFooter) return;
+    const list = getAllQuarantinedAccounts();
+
+    if (list.length === 0) {
+        unlockFooter.innerHTML = `
+            <div class="quarantined-selector-head">
+                <span style="font-size: 13px; color: var(--text-muted);">Identity verified by administrator?</span>
+                <button class="btn btn-sm btn-outline" id="btnRestore" onclick="handleRestore()">
+                    Re-authorize Quarantined Terminal
+                </button>
+            </div>
+        `;
         return;
     }
 
-    // ACCOUNT RESTORATION PROCEDURE
-    staff.active = true;
-    staff.velocity = "0.2 req/s (Nominal)";
-    staff.isFlagged = false;
-    staff.quarantineReason = "";
-    showToast(`Account Restored: ${staff.name} authorized for dispatch operations.`);
+    const restoreAllBtn = list.length > 1
+        ? `<button type="button" class="btn btn-sm btn-outline" onclick="reauthorizeAllAccounts()">Re-activate All (${list.length})</button>`
+        : "";
 
-    // SYNCHRONIZE TO CLOUD FIRESTORE
+    const rowsHtml = list.map(acc => {
+        const sub = acc.email ? `${acc.email} • ${acc.id}` : acc.id;
+        return `
+            <div class="quarantined-account-row">
+                <div class="quarantined-account-info">
+                    <span class="quarantined-account-name">${escapeHtml(acc.name)}</span>
+                    <span class="quarantined-account-meta">${escapeHtml(sub)} &bull; ${escapeHtml(acc.reason)}</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" onclick="toggleStaffAccount('${escapeHtml(acc.id)}')">
+                    ✓ Re-activate
+                </button>
+            </div>
+        `;
+    }).join("");
+
+    unlockFooter.innerHTML = `
+        <div class="quarantined-selector-head">
+            <span class="quarantined-selector-title">🔒 Quarantined Accounts (${list.length}) — Choose account to re-activate:</span>
+            ${restoreAllBtn}
+        </div>
+        <div class="quarantined-account-list">
+            ${rowsHtml}
+        </div>
+    `;
+}
+
+// TOGGLE STAFF ACTIVE STATE (PER-ACCOUNT RESTORATION OR ROUTE TO PASSWORD-GATED QUARANTINE MODAL)
+async function toggleStaffAccount(staffId) {
+    const mapEntry = (quarantinedAccountsMap && quarantinedAccountsMap[staffId]) || null;
+    const mapEmail = (mapEntry && mapEntry.email ? mapEntry.email : "").trim().toLowerCase();
+    const staff = staffList.find(s => s.id === staffId || (mapEmail && (s.email || "").toLowerCase() === mapEmail));
+    if (!staff && !mapEntry) return;
+
+    const targetId = staff ? staff.id : staffId;
+    const targetName = (staff && staff.name) || (mapEntry && mapEntry.staffName) || targetId;
+    const targetEmail = (staff && staff.email ? staff.email : mapEmail).toLowerCase();
+    const newActiveState = staff ? !staff.active : true;
+
+    if (!newActiveState) {
+        // MANUAL QUARANTINE REQUIRES ADMIN PASSWORD AND REASON
+        openAdminConfirmModal('quarantine', targetId);
+        return;
+    }
+
+    // PER-ACCOUNT RESTORATION PROCEDURE
+    if (staff) {
+        staff.active = true;
+        staff.status = "active";
+        staff.velocity = "0.2 req/s (Nominal)";
+        staff.isFlagged = false;
+        staff.quarantineReason = "";
+    }
+
+    // REMOVE ONLY THIS ACCOUNT FROM IN-MEMORY QUARANTINE MAP
+    Object.keys(quarantinedAccountsMap || {}).forEach(k => {
+        const entry = quarantinedAccountsMap[k];
+        const eEmail = (entry && entry.email ? entry.email : "").trim().toLowerCase();
+        if (k === staffId || k === targetId || (targetEmail && eEmail === targetEmail)) {
+            delete quarantinedAccountsMap[k];
+        }
+    });
+
+    const remaining = getAllQuarantinedAccounts();
+
+    // SYNCHRONIZE SPECIFIC ACCOUNT & REMAINING QUARANTINE MAP TO CLOUD FIRESTORE
     if (db) {
+        const restorePatch = {
+            status: "active",
+            active: true,
+            velocity: "0.2 req/s (Nominal)",
+            isFlagged: false,
+            quarantineReason: ""
+        };
         try {
-            await db.collection("staff").doc(staffId).update({
-                status: "active",
-                velocity: staff.velocity,
-                isFlagged: false
-            });
-            console.log(`[TripwireJS] Staff /staff/${staffId} successfully restored in Firestore.`);
+            await db.collection("staff").doc(targetId).update(restorePatch);
+            console.log(`[TripwireJS] Staff /staff/${targetId} successfully restored in Firestore.`);
         } catch (staffErr) {
+            if (targetEmail) {
+                try {
+                    const snap = await db.collection("staff").where("email", "==", targetEmail).get();
+                    for (const doc of snap.docs) {
+                        await db.collection("staff").doc(doc.id).update(restorePatch);
+                    }
+                } catch (_) {}
+            }
             console.warn("Firestore staff update notice:", staffErr.message);
         }
 
         try {
-            await db.collection("system_status").doc("tripwire").set({
-                isQuarantined: false,
-                status: "active",
-                targetStaff: staffId,
-                staffName: staff.name,
-                timestamp: new Date().toISOString()
-            }, { merge: true });
+            const tripRef = db.collection("system_status").doc("tripwire");
+            if (remaining.length > 0) {
+                const next = remaining[0];
+                const nextPatch = {
+                    isQuarantined: true,
+                    status: "quarantined",
+                    targetStaff: next.id,
+                    staffName: next.name,
+                    staffEmail: next.email || "",
+                    timestamp: new Date().toISOString()
+                };
+                if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
+                    nextPatch[`quarantinedAccounts.${staffId}`] = firebase.firestore.FieldValue.delete();
+                    if (targetId !== staffId) {
+                        nextPatch[`quarantinedAccounts.${targetId}`] = firebase.firestore.FieldValue.delete();
+                    }
+                }
+                await tripRef.set(nextPatch, { merge: true });
+            } else {
+                await tripRef.set({
+                    isQuarantined: false,
+                    status: "active",
+                    targetStaff: targetId,
+                    staffName: targetName,
+                    quarantinedAccounts: {},
+                    timestamp: new Date().toISOString()
+                }, { merge: true });
+            }
         } catch (statusErr) {
             console.warn("System status broadcast notice:", statusErr.message);
         }
     }
 
     try {
-        localStorage.setItem("tripwire_quarantine_sync", "active");
+        localStorage.setItem("tripwire_quarantine_sync", remaining.length === 0 ? "active" : `active:${targetId}`);
         let dir = JSON.parse(localStorage.getItem("swift_staff_directory") || "[]");
-        const idx = dir.findIndex(s => s.id === staffId);
+        const idx = dir.findIndex(s => s.id === targetId || (targetEmail && (s.email || "").toLowerCase() === targetEmail));
         if (idx !== -1) {
             dir[idx].active = true;
             dir[idx].status = "active";
@@ -580,37 +750,58 @@ async function toggleStaffAccount(staffId) {
         }
     } catch (e) {}
 
-    logSecurityEvent("RESTORE", staff.name, staffId, "Re-authorized for dispatch operations by Business Owner");
+    logSecurityEvent("RESTORE", targetName, targetId, "Re-authorized for dispatch operations by Business Owner");
 
-    if (currentState === "after") {
-        switchState("before");
+    if (remaining.length > 0) {
+        showToast(`Account Restored: ${targetName}. ${remaining.length} account(s) still quarantined.`);
+        switchState("after", buildIncidentFromEntry(remaining[0].entry || remaining[0]));
+    } else {
+        showToast(`Account Restored: ${targetName} authorized for dispatch operations.`);
+        if (currentState === "after") {
+            switchState("before");
+        }
     }
 
     renderStaffTable();
 }
 
-// RESTORE CURRENTLY QUARANTINED TERMINAL
-async function handleRestore() {
-    const quarantined = staffList.find(s => !s.active);
-    if (quarantined) {
-        await toggleStaffAccount(quarantined.id);
-        return;
-    }
-
-    if (activeIncident && activeIncident.staffId) {
-        const target = staffList.find(s => s.id === activeIncident.staffId);
-        if (target && !target.active) {
-            await toggleStaffAccount(target.id);
-            return;
+// RESTORE ALL CURRENTLY QUARANTINED ACCOUNTS AT ONCE
+async function reauthorizeAllAccounts() {
+    const blocked = getAllQuarantinedAccounts();
+    for (const acc of blocked) {
+        const staff = staffList.find(s => s.id === acc.id || (acc.email && (s.email || "").toLowerCase() === acc.email));
+        if (staff) {
+            staff.active = true;
+            staff.status = "active";
+            staff.velocity = "0.2 req/s (Nominal)";
+            staff.isFlagged = false;
+            staff.quarantineReason = "";
+        }
+        if (db) {
+            const restorePatch = { status: "active", active: true, velocity: "0.2 req/s (Nominal)", isFlagged: false, quarantineReason: "" };
+            try {
+                await db.collection("staff").doc(acc.id).update(restorePatch);
+            } catch (_) {
+                if (acc.email) {
+                    try {
+                        const snap = await db.collection("staff").where("email", "==", acc.email).get();
+                        for (const doc of snap.docs) {
+                            await db.collection("staff").doc(doc.id).update(restorePatch);
+                        }
+                    } catch (__) {}
+                }
+            }
         }
     }
 
-    // Clear global kill-switch even when containment was triggered by TRK-0000 / velocity burst
+    quarantinedAccountsMap = {};
+
     if (db) {
         try {
             await db.collection("system_status").doc("tripwire").set({
                 isQuarantined: false,
                 status: "active",
+                quarantinedAccounts: {},
                 timestamp: new Date().toISOString()
             }, { merge: true });
         } catch (statusErr) {
@@ -620,16 +811,35 @@ async function handleRestore() {
 
     try {
         localStorage.setItem("tripwire_quarantine_sync", "active");
+        let dir = JSON.parse(localStorage.getItem("swift_staff_directory") || "[]");
+        dir = dir.map(s => ({ ...s, active: true, status: "active", quarantineReason: "" }));
+        localStorage.setItem("swift_staff_directory", JSON.stringify(dir));
     } catch (e) {}
 
     logSecurityEvent(
         "RESTORE",
-        (activeIncident && activeIncident.staffName) || "Terminal Session",
-        (activeIncident && activeIncident.staffId) || "system_status/tripwire",
-        "Kill-switch cleared and terminal re-authorized by Business Owner"
+        blocked.length > 0 ? blocked.map(b => b.name).join(", ") : "Terminal Session",
+        "system_status/tripwire",
+        "All quarantined terminals re-authorized by Business Owner"
     );
     switchState("before");
-    showToast("Terminal re-authorized and cloud kill-switch cleared.");
+    renderStaffTable();
+    showToast("All quarantined terminals re-authorized and cloud kill-switch cleared.");
+}
+
+// RESTORE CURRENTLY QUARANTINED TERMINAL (LEGACY SINGLE-BUTTON FALLBACK)
+async function handleRestore() {
+    const blocked = getAllQuarantinedAccounts();
+    if (blocked.length === 1) {
+        await toggleStaffAccount(blocked[0].id);
+        return;
+    }
+    if (blocked.length > 1) {
+        showToast(`Choose an account below to re-activate (${blocked.length} currently blocked).`);
+        renderQuarantinedSelector();
+        return;
+    }
+    await reauthorizeAllAccounts();
 }
 
 // SMOOTH SCROLL DIRECTLY TO STAFF DIRECTORY TABLE
@@ -1098,6 +1308,14 @@ function initRealtimeSync() {
                     staffList = loaded;
                     try { localStorage.setItem("swift_staff_directory", JSON.stringify(staffList)); } catch (e) {}
                     renderStaffTable();
+                    const blocked = getAllQuarantinedAccounts();
+                    if (blocked.length > 0) {
+                        if (currentState !== "after") {
+                            switchState("after", buildIncidentFromEntry(blocked[0].entry || blocked[0]));
+                        } else {
+                            renderQuarantinedSelector();
+                        }
+                    }
                 }
             }, (err) => {
                 console.warn("Firestore staff snapshot notice:", err.message);
@@ -1107,19 +1325,29 @@ function initRealtimeSync() {
             db.collection("system_status").doc("tripwire").onSnapshot((doc) => {
                 if (doc.exists) {
                     const d = doc.data();
-                    if (d.isQuarantined && currentState !== "after") {
-                        switchState("after", {
-                            id: d.incidentId || ("INC-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-001"),
-                            timestamp: d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString(),
-                            triggerType: d.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED",
-                            staffName: d.staffName || "Roy Matthew L. Perilla",
-                            staffId: d.targetStaff || "usr_2420572",
-                            containmentTimeMs: d.containmentTimeMs || 18,
-                            recordsExposed: d.recordsExposed || 31,
-                            recordsProtected: d.recordsProtected || 4969,
-                            percentSafe: d.percentSafe || "99.38%"
-                        });
-                    } else if (!d.isQuarantined && currentState === "after") {
+                    quarantinedAccountsMap = (d.quarantinedAccounts && typeof d.quarantinedAccounts === "object")
+                        ? { ...d.quarantinedAccounts }
+                        : {};
+                    const blocked = getAllQuarantinedAccounts();
+                    const hasActiveBlock = blocked.length > 0 || Boolean(d.isQuarantined);
+
+                    if (hasActiveBlock) {
+                        const primary = blocked.length > 0
+                            ? buildIncidentFromEntry(blocked[0].entry || blocked[0])
+                            : {
+                                id: d.incidentId || ("INC-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-001"),
+                                timestamp: d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString(),
+                                triggerType: d.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED",
+                                staffName: d.staffName || "Roy Matthew L. Perilla",
+                                staffId: d.targetStaff || "usr_2420572",
+                                staffEmail: d.staffEmail || "",
+                                containmentTimeMs: d.containmentTimeMs || 18,
+                                recordsExposed: d.recordsExposed || 31,
+                                recordsProtected: d.recordsProtected || 4969,
+                                percentSafe: d.percentSafe || "99.38%"
+                            };
+                        switchState("after", primary);
+                    } else if (currentState === "after") {
                         switchState("before");
                     }
                 }
@@ -1635,7 +1863,23 @@ async function executeQuarantineWithAudit(staffId, staff, fullReason, category) 
     staff.velocity = "0.0 req/s (Revoked)";
     staff.isFlagged = true;
 
-    // UPDATE LOCAL DIRECTORY CACHE
+    // UPDATE LOCAL QUARANTINE MAP & DIRECTORY CACHE
+    const qEntry = {
+        staffId: staffId,
+        staffName: staffName,
+        email: (staff.email || "").toLowerCase(),
+        incidentId: "INC-" + staff.quarantineTimestamp.slice(0, 10).replace(/-/g, "") + "-ADM",
+        triggerType: "ADMIN_MANUAL_QUARANTINE",
+        reason: fullReason,
+        recordsExposed: 0,
+        recordsProtected: 5000,
+        percentSafe: "100%",
+        containmentTimeMs: 18,
+        velocity: staff.velocity,
+        timestamp: staff.quarantineTimestamp
+    };
+    quarantinedAccountsMap[staffId] = qEntry;
+
     try {
         let dir = JSON.parse(localStorage.getItem("swift_staff_directory") || "[]");
         const idx = dir.findIndex(s => s.id === staffId);
@@ -1648,27 +1892,32 @@ async function executeQuarantineWithAudit(staffId, staff, fullReason, category) 
             dir[idx].velocity = staff.velocity;
             localStorage.setItem("swift_staff_directory", JSON.stringify(dir));
         }
-        localStorage.setItem("tripwire_quarantine_sync", "quarantined");
+        localStorage.setItem("tripwire_quarantine_sync", `quarantined:${staffId}`);
     } catch (e) {}
 
-    // SYNCHRONIZE QUARANTINE LOCKOUT TO CLOUD FIRESTORE
+    // SYNCHRONIZE PER-ACCOUNT QUARANTINE LOCKOUT TO CLOUD FIRESTORE
     if (db) {
         try {
             await db.collection("staff").doc(staffId).update({
                 status: "quarantined",
                 active: false,
+                isFlagged: true,
                 quarantineReason: fullReason,
                 quarantineTimestamp: staff.quarantineTimestamp,
                 quarantinedBy: staff.quarantinedBy,
                 velocity: staff.velocity
             });
+            const qMapPatch = {};
+            qMapPatch[staffId] = qEntry;
             await db.collection("system_status").doc("tripwire").set({
                 isQuarantined: true,
                 status: "quarantined",
                 targetStaff: staffId,
                 staffName: staffName,
+                staffEmail: (staff.email || "").toLowerCase(),
                 quarantineReason: fullReason,
-                timestamp: staff.quarantineTimestamp
+                timestamp: staff.quarantineTimestamp,
+                quarantinedAccounts: qMapPatch
             }, { merge: true });
         } catch (e) {
             console.warn("Firestore staff quarantine notice:", e.message);
@@ -1677,6 +1926,7 @@ async function executeQuarantineWithAudit(staffId, staff, fullReason, category) 
 
     logSecurityEvent("QUARANTINE", staffName, staffId, fullReason);
     showToast(`Account Quarantined: ${staffName} access revoked. Reason: ${category}`);
+    switchState("after", buildIncidentFromEntry(qEntry));
     renderStaffTable();
 }
 

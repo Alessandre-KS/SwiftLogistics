@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TripwireJS — Enterprise Threat Containment Console</title>
-    <link rel="stylesheet" href="style.css?v=5.2.0">
+    <link rel="stylesheet" href="style.css?v=5.3.0">
 </head>
 <body>
 
@@ -144,11 +144,8 @@
                     <!-- Dynamic actions inserted by app.js -->
                 </div>
 
-                <div class="unlock-footer" id="unlockFooter" style="display: none;">
-                    <span style="font-size: 13px; color: var(--text-muted);">Identity verified by administrator?</span>
-                    <button class="btn btn-sm btn-outline" id="btnRestore" onclick="handleRestore()">
-                        Re-authorize Quarantined Terminal
-                    </button>
+                <div class="unlock-footer unlock-footer-stack" id="unlockFooter" style="display: none;">
+                    <!-- Dynamically populated by renderQuarantinedSelector() -->
                 </div>
             </section>
 
@@ -798,6 +795,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=2.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=5.2.0"></script>
+    <script src="app.js?v=5.3.0"></script>
 </body>
 </html>

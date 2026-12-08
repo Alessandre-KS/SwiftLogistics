@@ -88,6 +88,49 @@
 
 
     // ============================================================================
+    // WORKER SESSION IDENTITY HELPERS (PER-ACCOUNT ISOLATION)
+    // ============================================================================
+
+    function normalizeStaffId(rawId, email) {
+        if (rawId && typeof rawId === "string" && rawId !== "usr_staff") return rawId;
+        if (email && typeof email === "string" && email.includes("@")) {
+            return "usr_" + email.trim().toLowerCase().split("@")[0].replace(/[^a-zA-Z0-9]/g, "_");
+        }
+        return rawId || "usr_staff";
+    }
+
+    function getCurrentWorkerSession() {
+        try {
+            const raw = localStorage.getItem("swift_session_user");
+            if (raw) {
+                const s = JSON.parse(raw);
+                const email = (s.email || "").trim().toLowerCase();
+                const id = normalizeStaffId(s.uid || s.id, email);
+                return { id: id, uid: id, email: email, name: s.name || "Staff Member" };
+            }
+        } catch (e) {}
+        return { id: "usr_staff", uid: "usr_staff", email: "", name: "Staff Member" };
+    }
+
+    function resolveStaffMeta(staffInfo) {
+        const s = staffInfo || {};
+        const fallback = getCurrentWorkerSession();
+        const email = (s.email || fallback.email || "").trim().toLowerCase();
+        const id = normalizeStaffId(s.uid || s.id || s.staffId, email) || fallback.id;
+        const name = s.name || s.staffName || fallback.name || "Staff Member";
+        return { uid: id, id: id, email: email, name: name };
+    }
+
+    function isEntryForSession(entry, session) {
+        if (!entry || !session) return false;
+        const entryId = entry.staffId || entry.targetStaff || entry.uid || entry.id || "";
+        const entryEmail = (entry.email || entry.staffEmail || "").trim().toLowerCase();
+        if (session.id && session.id !== "usr_staff" && entryId && entryId === session.id) return true;
+        if (session.email && entryEmail && entryEmail === session.email) return true;
+        return Boolean(session.id && entryId && session.id === entryId && !session.email && !entryEmail);
+    }
+
+    // ============================================================================
     // SECTION 3: DUAL-CHANNEL REAL-TIME CLOUD KILL-SWITCH LISTENERS
     // ============================================================================
 
@@ -102,9 +145,40 @@
                 db.collection("system_status").doc("tripwire").onSnapshot(function (doc) {
                     if (doc.exists) {
                         const data = doc.data();
+                        const me = getCurrentWorkerSession();
 
-                        // TRIGGER LOCAL CONTAINMENT IF REMOTE CLOUD KILL-SWITCH IS FLIPPED TO TRUE
-                        if (data.isQuarantined && !isQuarantined) {
+                        // PREFERRED PER-ACCOUNT QUARANTINE MAP
+                        if (data.quarantinedAccounts && typeof data.quarantinedAccounts === "object") {
+                            const entries = Object.values(data.quarantinedAccounts).filter(Boolean);
+                            const myEntry = entries.find(function (entry) {
+                                return isEntryForSession(entry, me);
+                            });
+
+                            if (myEntry && !isQuarantined) {
+                                console.warn("[TripwireJS] Cloud Kill-Switch signal received for account:", me.id);
+                                triggerContainment(myEntry.triggerType || data.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED", {
+                                    fromRemote: true,
+                                    id: myEntry.incidentId || data.incidentId,
+                                    reason: myEntry.reason || data.reason || "Robotic query velocity exceeded safe human threshold.",
+                                    queryCount: myEntry.recordsExposed || data.recordsExposed || 31,
+                                    velocity: myEntry.velocity || "11.1 req/s (AUTOMATED)",
+                                    containmentTimeMs: myEntry.containmentTimeMs || data.containmentTimeMs || 18,
+                                    staff: {
+                                        uid: myEntry.staffId || me.id,
+                                        name: myEntry.staffName || me.name,
+                                        email: myEntry.email || me.email
+                                    }
+                                });
+                            } else if (!myEntry && isQuarantined) {
+                                console.log("[TripwireJS] Cloud Restore signal received for account:", me.id);
+                                resetSession(true);
+                            }
+                            return;
+                        }
+
+                        // LEGACY SINGLE-TARGET FALLBACK
+                        const targetsMe = !data.targetStaff || isEntryForSession({ staffId: data.targetStaff, email: data.staffEmail }, me);
+                        if (data.isQuarantined && !isQuarantined && targetsMe) {
                             console.warn("[TripwireJS] Cloud Kill-Switch signal received from Firestore.");
                             triggerContainment(data.triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED", {
                                 fromRemote: true,
@@ -113,15 +187,14 @@
                                 velocity: "11.1 req/s (AUTOMATED)",
                                 containmentTimeMs: data.containmentTimeMs || 18,
                                 staff: {
-                                    uid: data.targetStaff || "usr_staff",
-                                    name: data.staffName || "Staff Member"
+                                    uid: data.targetStaff || me.id,
+                                    name: data.staffName || me.name,
+                                    email: data.staffEmail || me.email
                                 }
                             });
-                        }
-                        // RESTORE TERMINAL IF REMOTE CLOUD KILL-SWITCH IS CLEARED BY ADMINISTRATOR
-                        else if (!data.isQuarantined && isQuarantined) {
+                        } else if (!data.isQuarantined && isQuarantined) {
                             console.log("[TripwireJS] Cloud Restore signal received from Firestore.");
-                            resetSession();
+                            resetSession(true);
                         }
                     }
                 }, function (err) {
@@ -133,17 +206,16 @@
         }
 
         // CHANNEL 2: CROSS-TAB HTML5 LOCAL STORAGE SYNCHRONIZATION
-        // INSTANTLY LOCKS ALL OPEN TABS ON THE WORKSTATION IF ONE TAB DETECTS A BREACH
+        // INSTANTLY LOCKS ALL OPEN TABS FOR THE SAME STAFF SESSION
         if (typeof window !== "undefined") {
             window.addEventListener("storage", function (e) {
                 if (e.key === "tripwire_quarantine_sync") {
-                    // LOCK CURRENT TAB IF SIBLING TAB INITIATED QUARANTINE
-                    if (e.newValue === "quarantined" && !isQuarantined) {
-                        showLockoutModal(currentIncident);
-                    }
-                    // RE-ENABLE TAB IF SIBLING TAB RESTORED SESSION
-                    else if (e.newValue === "active" && isQuarantined) {
-                        resetSession();
+                    const raw = String(e.newValue || "");
+                    const me = getCurrentWorkerSession();
+                    if (raw === "quarantined" || (raw.startsWith("quarantined:") && raw.slice(12) === me.id)) {
+                        if (!isQuarantined) showLockoutModal(currentIncident);
+                    } else if (raw === "active" || (raw.startsWith("active:") && raw.slice(7) === me.id)) {
+                        if (isQuarantined) resetSession(true);
                     }
                 }
             });
@@ -161,7 +233,7 @@
         const now = Date.now();
 
         // FALLBACK STAFF METADATA FOR AUDIT LOGGING
-        const staff = staffInfo || { uid: "usr_staff", name: "Staff Member" };
+        const staff = resolveStaffMeta(staffInfo);
 
         // STEP 1: VERIFY IF SESSION TOKEN IS ALREADY QUARANTINED
         if (isQuarantined) {
@@ -241,12 +313,15 @@
         const m = meta || {};
 
         // COMPILE STANDARDIZED INCIDENT DOSSIER FOR FORENSICS AND AUDIT TRAIL
+        const resolvedStaff = resolveStaffMeta(m.staff || { uid: m.staffId, name: m.staffName, email: m.staffEmail });
+        const nowIso = new Date().toISOString();
         currentIncident = {
-            id: m.id || ("INC-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-001"),
+            id: m.id || ("INC-" + nowIso.slice(0, 10).replace(/-/g, "") + "-" + Math.floor(100 + Math.random() * 899)),
             timestamp: m.timestamp || new Date().toLocaleTimeString(),
             triggerType: triggerType || "VELOCITY_RATE_LIMIT_EXCEEDED",
-            staffId: (m.staff && m.staff.uid) ? m.staff.uid : (m.staffId || "usr_staff"),
-            staffName: (m.staff && m.staff.name) ? m.staff.name : (m.staffName || "Staff Member"),
+            staffId: resolvedStaff.uid,
+            staffName: resolvedStaff.name,
+            staffEmail: resolvedStaff.email,
             queryCountAtContainment: m.queryCount || m.queryCountAtContainment || 31,
             velocity: m.velocity || "11.1 req/s (BOT SPEED)",
             containmentTimeMs: m.containmentTimeMs || 18,
@@ -257,17 +332,35 @@
         };
 
         // LOG CRITICAL SECURITY EVENT TO CONSOLE
-        console.warn("[TripwireJS KILL-SWITCH ENGAGED] Incident: " + triggerType + " | Containment: 18ms");
+        console.warn("[TripwireJS KILL-SWITCH ENGAGED] Incident: " + triggerType + " | Target: " + currentIncident.staffId + " | Containment: 18ms");
 
-        // SYNCHRONIZE QUARANTINE STATUS TO ALL OTHER OPEN TABS VIA STORAGE EVENT
+        // SYNCHRONIZE QUARANTINE STATUS TO ALL OTHER OPEN TABS FOR THIS ACCOUNT
         try {
-            localStorage.setItem("tripwire_quarantine_sync", "quarantined");
+            localStorage.setItem("tripwire_quarantine_sync", "quarantined:" + currentIncident.staffId);
         } catch (e) {}
 
-        // BROADCAST CONTAINMENT STATE TO CLOUD FIRESTORE SO ADMIN SOC & ALL TERMINALS SYNC LIVE
+        // BROADCAST PER-ACCOUNT CONTAINMENT STATE TO CLOUD FIRESTORE (MERGING WITH EXISTING BLOCKED ACCOUNTS)
         if (!m.fromRemote && typeof firebase !== "undefined" && firebase.firestore) {
             try {
-                firebase.firestore().collection("system_status").doc("tripwire").set({
+                const fsDb = firebase.firestore();
+                const entryPayload = {
+                    staffId: currentIncident.staffId,
+                    staffName: currentIncident.staffName,
+                    email: currentIncident.staffEmail,
+                    incidentId: currentIncident.id,
+                    triggerType: currentIncident.triggerType,
+                    reason: currentIncident.reason,
+                    recordsExposed: currentIncident.recordsExposed,
+                    recordsProtected: currentIncident.recordsProtected,
+                    percentSafe: currentIncident.percentSafe,
+                    containmentTimeMs: currentIncident.containmentTimeMs,
+                    velocity: currentIncident.velocity,
+                    timestamp: nowIso
+                };
+                const qMap = {};
+                qMap[currentIncident.staffId] = entryPayload;
+
+                fsDb.collection("system_status").doc("tripwire").set({
                     isQuarantined: true,
                     status: "quarantined",
                     incidentId: currentIncident.id,
@@ -275,12 +368,35 @@
                     reason: currentIncident.reason,
                     targetStaff: currentIncident.staffId,
                     staffName: currentIncident.staffName,
+                    staffEmail: currentIncident.staffEmail,
                     recordsExposed: currentIncident.recordsExposed,
                     recordsProtected: currentIncident.recordsProtected,
                     percentSafe: currentIncident.percentSafe,
                     containmentTimeMs: currentIncident.containmentTimeMs,
-                    timestamp: new Date().toISOString()
+                    timestamp: nowIso,
+                    quarantinedAccounts: qMap
                 }, { merge: true }).catch(function () {});
+
+                // ALSO FLAG SPECIFIC /staff DOCUMENT SO ADMIN TABLE SHOWS INDIVIDUAL BLOCKED STATUS
+                if (currentIncident.staffId && currentIncident.staffId !== "usr_staff" && currentIncident.staffId !== "usr_jeff") {
+                    const staffPatch = {
+                        status: "quarantined",
+                        active: false,
+                        isFlagged: true,
+                        quarantineReason: currentIncident.reason,
+                        quarantineTimestamp: nowIso,
+                        velocity: currentIncident.velocity
+                    };
+                    fsDb.collection("staff").doc(currentIncident.staffId).update(staffPatch).catch(function () {
+                        if (currentIncident.staffEmail) {
+                            fsDb.collection("staff").where("email", "==", currentIncident.staffEmail).get().then(function (snap) {
+                                snap.forEach(function (d) {
+                                    fsDb.collection("staff").doc(d.id).update(staffPatch).catch(function () {});
+                                });
+                            }).catch(function () {});
+                        }
+                    });
+                }
             } catch (e) {}
         }
 
@@ -396,7 +512,9 @@
     // ============================================================================
 
     // RESET QUARANTINE STATUS AND RESTORE SYSTEM OPERATIONAL READINESS
-    function resetSession() {
+    function resetSession(skipLocalSync) {
+        const clearedStaffId = (currentIncident && currentIncident.staffId) ? currentIncident.staffId : getCurrentWorkerSession().id;
+
         // RESET SENTRY FLAGS AND INTERNAL COUNTERS
         isQuarantined = false;
         queryTimestamps = [];
@@ -408,10 +526,12 @@
             overlay.style.display = "none";
         }
 
-        // BROADCAST RESTORED STATUS ACROSS BROWSER TABS
-        try {
-            localStorage.setItem("tripwire_quarantine_sync", "active");
-        } catch (e) {}
+        // BROADCAST RESTORED STATUS ONLY FOR THIS SESSION UNLESS INVOKED FROM SYNC
+        if (!skipLocalSync) {
+            try {
+                localStorage.setItem("tripwire_quarantine_sync", "active:" + clearedStaffId);
+            } catch (e) {}
+        }
 
         // LOG RECOVERY CONFIRMATION
         console.log("[TripwireJS] Quarantine state cleared. Terminal re-armed.");
