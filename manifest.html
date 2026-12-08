@@ -216,7 +216,7 @@
                         <div class="form-section-title" style="justify-content: space-between; flex-wrap: wrap; gap: 6px;">
                             <span>3. Parcel Contents, Weight &amp; Handling Specs</span>
                             <span id="manifestCapacityBadge" class="capacity-badge-pill capacity-ok">
-                                🛵 Motorcycle Courier Capacity OK (2.0 kg / 25 kg max)
+                                🏍️ Motorcycle (2-Wheeler) OK (2.0 kg / 15 kg max)
                             </span>
                         </div>
 
@@ -240,13 +240,13 @@
 
                         <div class="form-grid-3col">
                             <div class="form-group-row">
-                                <label class="form-label-custom">Weight in kg (Max 50kg) *</label>
-                                <input type="number" id="inputWeightKg" class="form-input-custom font-mono" value="2.0" min="0.1" max="50" step="0.1" required oninput="updateLiveSticker()">
+                                <label class="form-label-custom">Weight in kg (Max 500kg) *</label>
+                                <input type="number" id="inputWeightKg" class="form-input-custom font-mono" value="2.0" min="0.1" max="500" step="0.1" required oninput="updateLiveSticker()">
                             </div>
 
                             <div class="form-group-row">
-                                <label class="form-label-custom">Item Pieces (Max 15) *</label>
-                                <input type="number" id="inputItemCount" class="form-input-custom font-mono" value="1" min="1" max="15" step="1" required oninput="updateLiveSticker()">
+                                <label class="form-label-custom">Item Pieces (Max 50) *</label>
+                                <input type="number" id="inputItemCount" class="form-input-custom font-mono" value="1" min="1" max="50" step="1" required oninput="updateLiveSticker()">
                             </div>
 
                             <div class="form-group-row">
@@ -261,7 +261,7 @@
                             </div>
                         </div>
 
-                        <div class="form-grid-2col">
+                        <div class="form-grid-3col">
                             <div class="form-group-row">
                                 <label class="form-label-custom">Dimensions L &times; W &times; H (cm)</label>
                                 <input type="text" id="inputDimensionsCm" class="form-input-custom font-mono" placeholder="e.g. 30 x 20 x 15" oninput="updateLiveSticker()">
@@ -270,6 +270,15 @@
                             <div class="form-group-row">
                                 <label class="form-label-custom">Declared Cargo Value (₱)</label>
                                 <input type="text" id="inputDeclaredValue" class="form-input-custom font-mono" placeholder="e.g. ₱2,500.00" oninput="updateLiveSticker()">
+                            </div>
+
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Vehicle Dispatch Class *</label>
+                                <select id="inputVehicleClass" class="form-input-custom" onchange="updateLiveSticker()">
+                                    <option value="AUTO" selected>Auto by Weight / Load</option>
+                                    <option value="Motorcycle (Express 2-Wheeler)">🏍️ Motorcycle (2-Wheeler, Max 15kg)</option>
+                                    <option value="Cargo Truck (Heavy 4/6-Wheeler)">🚚 Cargo Truck (4/6-Wheeler, Max 500kg)</option>
+                                </select>
                             </div>
                         </div>
 
@@ -476,7 +485,7 @@
                             <div style="text-align: right; font-size: 11px; font-weight: 700; color: #0F172A; flex-shrink: 0;">
                                 <div id="stickerPackaging">Std Courier Pouch</div>
                                 <div id="stickerWeightPieces" style="font-size: 10px; color: #475569;">Weight: 2.0 kg &bull; 1 pc(s)</div>
-                                <div id="stickerVehicleClass" style="font-size: 9.5px; font-weight: 800; color: #0369A1;">🛵 Motorcycle</div>
+                                <div id="stickerVehicleClass" style="font-size: 9.5px; font-weight: 800; color: #0369A1;">🏍️ Motorcycle (2-Wheeler)</div>
                             </div>
                         </div>
                     </div>
@@ -548,7 +557,7 @@
                 <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱75.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">4. Weight &amp; Cargo Capacity Limits</h4>
-                <p>Standard motorcycle courier dispatch enforces a maximum weight limit of 25.0 kg. Shipments between 25.1 kg and 50.0 kg (or up to 15 items) automatically require Cargo Van / Light Truck dispatch. Single consignments exceeding 50.0 kg or 15 items must be split into separate waybills.</p>
+                <p>Motorcycle (Express 2-Wheeler) dispatch enforces a strict maximum limit of 15.0 kg and 10 items. Shipments between 15.1 kg and 500.0 kg (up to 50 items) — or bulky/fragile cargo manually assigned — dispatch via Cargo Truck (Heavy 4/6-Wheeler). Single consignments exceeding 500.0 kg or 50 items must be split into separate waybills.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">5. Delivery Attempt Limits &amp; Return to Hub</h4>
                 <p>SwiftLogistics couriers execute a maximum of three (3) legitimate delivery attempts. If delivery fails on all three attempts due to recipient unavailability, incorrect destination, or refusal, the consignment is returned to Lipa Central Hub for sender reclaim.</p>
@@ -579,7 +588,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.9"></script>
+    <script src="app.js?v=4.9.10"></script>
 
     <script>
         // ============================================================================
@@ -1109,15 +1118,18 @@
             const itemsVal = Number.isFinite(itemsRaw) ? itemsRaw : 1;
             const isFragile = document.getElementById("inputIsFragile")?.checked === true;
             const handlingFlags = getSelectedHandlingFlags();
+            const selectedVehicleClass = document.getElementById("inputVehicleClass")?.value || "AUTO";
             const amount = document.getElementById("inputAmount").value.trim() || "₱1,250.00";
 
             // FREIGHT TARIFF & VEHICLE CAPACITY CALCULATIONS
             const baseFee = 120.00;
             const fragileSurcharge = isFragile ? 75.00 : 0.00;
             const totalFreight = baseFee + fragileSurcharge;
-            const isCapacityInvalid = !Number.isFinite(weightRaw) || weightVal <= 0 || weightVal > 50 || !Number.isFinite(itemsRaw) || itemsVal < 1 || itemsVal > 15;
-            const isHeavyCargo = !isCapacityInvalid && weightVal > 25;
-            const vehicleReqShort = isHeavyCargo ? "🚚 Cargo Van / Truck" : "🛵 Motorcycle";
+            const isOverFleetMax = !Number.isFinite(weightRaw) || weightVal <= 0 || weightVal > 500 || !Number.isFinite(itemsRaw) || itemsVal < 1 || itemsVal > 50;
+            const isMotoLimitExceeded = !isOverFleetMax && selectedVehicleClass === "Motorcycle (Express 2-Wheeler)" && (weightVal > 15 || itemsVal > 10);
+            const isCapacityInvalid = isOverFleetMax || isMotoLimitExceeded;
+            const requiresTruck = !isCapacityInvalid && (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightVal > 15 || itemsVal > 10)));
+            const vehicleReqShort = requiresTruck ? "🚚 Cargo Truck (4/6-Wheeler)" : "🏍️ Motorcycle (2-Wheeler)";
 
             const baseFeeEl = document.getElementById("manifestBaseFee");
             const fragileFeeEl = document.getElementById("manifestFragileFee");
@@ -1132,36 +1144,51 @@
             const capNotice = document.getElementById("manifestCapacityNotice");
             const submitBtn = document.getElementById("btnSaveWaybill");
 
-            if (isCapacityInvalid) {
+            if (isOverFleetMax) {
                 if (capBadge) {
                     capBadge.className = "capacity-badge-pill capacity-error";
-                    capBadge.innerText = `⛔ Invalid / Exceeds Max Limit (${weightVal} kg • ${itemsVal} pcs)`;
+                    capBadge.innerText = `⛔ Exceeds Max Fleet Limit (${weightVal} kg • ${itemsVal} pcs)`;
                 }
                 if (capNotice) {
                     capNotice.style.display = "block";
                     capNotice.style.color = "#991B1B";
                     capNotice.style.background = "#FEF2F2";
                     capNotice.style.borderColor = "#FECACA";
-                    capNotice.innerHTML = `<strong>⛔ Capacity Limit Exceeded:</strong> Single waybill limits are 0.1–50.0 kg and 1–15 pieces. Please adjust weight/count or split into separate waybills.`;
+                    capNotice.innerHTML = `<strong>⛔ Max Fleet Capacity Exceeded:</strong> Single waybill limits are 0.1–500.0 kg and 1–50 pieces. Please split into separate waybills.`;
                 }
                 if (submitBtn) submitBtn.disabled = true;
-            } else if (isHeavyCargo) {
+            } else if (isMotoLimitExceeded) {
+                if (capBadge) {
+                    capBadge.className = "capacity-badge-pill capacity-error";
+                    capBadge.innerText = `⛔ Exceeds Motorcycle Limit (${weightVal.toFixed(1)} kg • ${itemsVal} pcs)`;
+                }
+                if (capNotice) {
+                    capNotice.style.display = "block";
+                    capNotice.style.color = "#991B1B";
+                    capNotice.style.background = "#FEF2F2";
+                    capNotice.style.borderColor = "#FECACA";
+                    capNotice.innerHTML = `<strong>⛔ Motorcycle Limit (15 kg / 10 pcs):</strong> Switch Vehicle Dispatch Class to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong> or <strong>Auto by Weight / Load</strong>.`;
+                }
+                if (submitBtn) submitBtn.disabled = true;
+            } else if (requiresTruck) {
                 if (capBadge) {
                     capBadge.className = "capacity-badge-pill capacity-heavy";
-                    capBadge.innerText = `🚚 Cargo Van / Light Truck Required (${weightVal.toFixed(1)} kg)`;
+                    capBadge.innerText = `🚚 Cargo Truck (Heavy 4/6-Wheeler) (${weightVal.toFixed(1)} kg • ${itemsVal} pcs)`;
                 }
                 if (capNotice) {
                     capNotice.style.display = "block";
                     capNotice.style.color = "#92400E";
                     capNotice.style.background = "#FFFBEB";
                     capNotice.style.borderColor = "#FDE68A";
-                    capNotice.innerHTML = `<strong>🚚 Heavy Cargo Notice:</strong> Weight (${weightVal.toFixed(1)} kg) exceeds the 25.0 kg motorcycle limit. Automatically assigned to Cargo Van / Light Truck dispatch.`;
+                    capNotice.innerHTML = (weightVal > 15 || itemsVal > 10)
+                        ? `<strong>🚚 4/6-Wheeler Dispatch Assigned:</strong> Load (${weightVal.toFixed(1)} kg, ${itemsVal} pcs) exceeds motorcycle limit (15 kg / 10 pcs). Assigned to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong>.`
+                        : `<strong>🚚 4/6-Wheeler Manually Reserved:</strong> Compact/fragile load manually assigned to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong> dispatch.`;
                 }
                 if (submitBtn) submitBtn.disabled = false;
             } else {
                 if (capBadge) {
                     capBadge.className = "capacity-badge-pill capacity-ok";
-                    capBadge.innerText = `🛵 Motorcycle Courier Capacity OK (${weightVal.toFixed(1)} kg / 25 kg max)`;
+                    capBadge.innerText = `🏍️ Motorcycle (2-Wheeler) OK (${weightVal.toFixed(1)} kg / 15 kg max)`;
                 }
                 if (capNotice) capNotice.style.display = "none";
                 if (submitBtn) submitBtn.disabled = false;
@@ -1314,8 +1341,13 @@
 
             const weightKg = parseFloat(document.getElementById("inputWeightKg")?.value);
             const itemCount = parseInt(document.getElementById("inputItemCount")?.value, 10);
-            if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 50 || !Number.isFinite(itemCount) || itemCount < 1 || itemCount > 15) {
-                showToast("Cannot book: Parcel must be 0.1–50.0 kg and 1–15 pieces.", "warning");
+            const selectedVehicleClass = document.getElementById("inputVehicleClass")?.value || "AUTO";
+            if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 500 || !Number.isFinite(itemCount) || itemCount < 1 || itemCount > 50) {
+                showToast("Cannot book: Parcel must be 0.1–500.0 kg and 1–50 pieces.", "warning");
+                return;
+            }
+            if (selectedVehicleClass === "Motorcycle (Express 2-Wheeler)" && (weightKg > 15 || itemCount > 10)) {
+                showToast("Exceeds Motorcycle limit (15 kg / 10 pcs). Select Cargo Truck (Heavy 4/6-Wheeler) or Auto.", "warning");
                 return;
             }
             const agreeTerms = document.getElementById("inputAgreeTerms")?.checked === true;
@@ -1357,7 +1389,9 @@
                 const fragileSurcharge = isFragile ? 75.00 : 0.00;
                 const baseShippingFee = 120.00;
                 const totalFreightFee = baseShippingFee + fragileSurcharge;
-                const vehicleRequirement = weightKg > 25 ? "Cargo Van / Light Truck" : "Motorcycle (Express 2-Wheeler)";
+                const vehicleRequirement = (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightKg > 15 || itemCount > 10)))
+                    ? "Cargo Truck (Heavy 4/6-Wheeler)"
+                    : "Motorcycle (Express 2-Wheeler)";
 
                 const amount = document.getElementById("inputAmount").value.trim();                 // DECLARED CARGO VALUE / COD AMOUNT IN PESOS
                 const payRef = document.getElementById("inputPayRef").value.trim();                 // DIGITAL PAYMENT TRANSACTION REFERENCE
@@ -1441,10 +1475,12 @@
             customPinnedCoords = null;
             const wEl = document.getElementById("inputWeightKg");
             const iEl = document.getElementById("inputItemCount");
+            const vEl = document.getElementById("inputVehicleClass");
             const fEl = document.getElementById("inputIsFragile");
             const tEl = document.getElementById("inputAgreeTerms");
             if (wEl) wEl.value = "2.0";
             if (iEl) iEl.value = "1";
+            if (vEl) vEl.value = "AUTO";
             if (fEl) fEl.checked = false;
             if (tEl) tEl.checked = true;
             ["flagThisSideUp", "flagKeepDry", "flagPerishable", "flagHighValue"].forEach(id => {

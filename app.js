@@ -1249,7 +1249,7 @@ async function addParcelRecord(parcelData) {
     // EVALUATE WEIGHT AND CAPACITY ALLOCATION
     const weight = parseFloat(parcelData.weightKg || 2.0);
     const items = parseInt(parcelData.itemCount || 1, 10);
-    const vehicleReq = parcelData.vehicleRequirement || (weight > 25 ? "Cargo Van / Light Truck" : "Motorcycle (Express 2-Wheeler)");
+    const vehicleReq = parcelData.vehicleRequirement || ((weight > 15 || items > 10) ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)");
 
     // EVALUATE ESTIMATED DELIVERY DATE (EDD)
     const eddCalc = calculateEstimatedDeliveryDate(new Date(), parcelData.city, parcelData.barangay);
@@ -2538,19 +2538,19 @@ function quickFillBookingPreset(barangay, landmarks, defaultPkg = "Electronics &
     updateBookingCalculations();
 }
 
-// DYNAMIC RE-CALCULATION OF FREIGHT FEES, CAPACITY LIMITS & EDD
+// DYNAMIC RE-CALCULATION OF FREIGHT FEES, CAPACITY LIMITS & VEHICLE CLASS
 function updateBookingCalculations() {
     const weightEl = document.getElementById("newWeightKg");
     const itemsEl = document.getElementById("newItemCount");
     const fragileEl = document.getElementById("newIsFragile");
-    const cityEl = document.getElementById("newRecipCity");
-    const bgyEl = document.getElementById("newRecipBarangay");
+    const vehicleEl = document.getElementById("newVehicleClass");
 
-    const weight = parseFloat(weightEl?.value || 2.0);
-    const items = parseInt(itemsEl?.value || 1, 10);
+    const weightRaw = parseFloat(weightEl?.value);
+    const weight = Number.isFinite(weightRaw) ? weightRaw : 2.0;
+    const itemsRaw = parseInt(itemsEl?.value, 10);
+    const items = Number.isFinite(itemsRaw) ? itemsRaw : 1;
     const isFragile = fragileEl?.checked === true;
-    const city = cityEl?.value || "Lipa City, Batangas";
-    const bgy = bgyEl?.value || "";
+    const selectedVehicle = vehicleEl?.value || "AUTO";
 
     // 1. TARIFF CALCULATION (BASE FREIGHT + FRAGILE SURCHARGE)
     const baseFee = 120.00;
@@ -2567,35 +2567,60 @@ function updateBookingCalculations() {
     if (totalFreightEl) totalFreightEl.innerText = `₱${totalFreight.toFixed(2)}`;
     if (fragileNotice) fragileNotice.style.display = isFragile ? "flex" : "none";
 
-    // 2. CAPACITY LIMITS ENFORCEMENT (MAX 50 KG, MOTORCYCLE MAX 25 KG)
+    // 2. CAPACITY LIMITS ENFORCEMENT (MOTORCYCLE MAX 15 KG / 10 PCS; 4/6-WHEELER UP TO 500 KG / 50 PCS)
     const meterBadge = document.getElementById("capacityStatusBadge");
     const meterNotice = document.getElementById("capacityNoticeBox");
     const submitBtn = document.getElementById("btnSubmitBookParcel");
 
-    if (weight > 50 || items > 15) {
+    const isOverFleetMax = !Number.isFinite(weightRaw) || weight <= 0 || weight > 500 || !Number.isFinite(itemsRaw) || items < 1 || items > 50;
+    const isMotoLimitExceeded = !isOverFleetMax && selectedVehicle === "Motorcycle (Express 2-Wheeler)" && (weight > 15 || items > 10);
+    const requiresTruck = !isOverFleetMax && !isMotoLimitExceeded && (selectedVehicle === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicle === "AUTO" && (weight > 15 || items > 10)));
+
+    if (isOverFleetMax) {
         if (meterBadge) {
             meterBadge.className = "capacity-badge-pill capacity-error";
-            meterBadge.innerText = `⛔ Exceeds Max Capacity Limit (${weight} kg / 50 kg max)`;
+            meterBadge.innerText = `⛔ Exceeds Max Fleet Limit (${weight} kg • ${items} pcs)`;
         }
         if (meterNotice) {
             meterNotice.style.display = "block";
-            meterNotice.innerHTML = `<strong>⛔ Capacity Limit Exceeded:</strong> Single booking maximum weight is 50 kg (max 15 items). Please reduce parcel contents or split into separate consignments.`;
+            meterNotice.style.color = "#991B1B";
+            meterNotice.style.background = "#FEF2F2";
+            meterNotice.style.borderColor = "#FECACA";
+            meterNotice.innerHTML = `<strong>⛔ Max Fleet Capacity Exceeded:</strong> Single booking limits are 0.1–500.0 kg and 1–50 items. Please split into separate consignments.`;
         }
         if (submitBtn) submitBtn.disabled = true;
-    } else if (weight > 25) {
+    } else if (isMotoLimitExceeded) {
         if (meterBadge) {
-            meterBadge.className = "capacity-badge-pill capacity-heavy";
-            meterBadge.innerText = `🚚 Cargo Van / Light Truck Required (${weight} kg)`;
+            meterBadge.className = "capacity-badge-pill capacity-error";
+            meterBadge.innerText = `⛔ Exceeds Motorcycle Limit (${weight.toFixed(1)} kg • ${items} pcs)`;
         }
         if (meterNotice) {
             meterNotice.style.display = "block";
-            meterNotice.innerHTML = `<strong>🚚 Heavy Cargo Notice:</strong> Weight (${weight} kg) exceeds 25 kg motorcycle limit. Vehicle class automatically upgraded to Cargo Van / Light Truck.`;
+            meterNotice.style.color = "#991B1B";
+            meterNotice.style.background = "#FEF2F2";
+            meterNotice.style.borderColor = "#FECACA";
+            meterNotice.innerHTML = `<strong>⛔ Motorcycle Limit (15 kg / 10 pcs):</strong> Switch Vehicle Dispatch Class to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong> or <strong>Auto by Weight / Load</strong>.`;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+    } else if (requiresTruck) {
+        if (meterBadge) {
+            meterBadge.className = "capacity-badge-pill capacity-heavy";
+            meterBadge.innerText = `🚚 Cargo Truck (Heavy 4/6-Wheeler) (${weight.toFixed(1)} kg • ${items} pcs)`;
+        }
+        if (meterNotice) {
+            meterNotice.style.display = "block";
+            meterNotice.style.color = "#92400E";
+            meterNotice.style.background = "#FFFBEB";
+            meterNotice.style.borderColor = "#FDE68A";
+            meterNotice.innerHTML = (weight > 15 || items > 10)
+                ? `<strong>🚚 4/6-Wheeler Dispatch Assigned:</strong> Load (${weight.toFixed(1)} kg, ${items} pcs) exceeds 15 kg / 10 pcs motorcycle limit. Assigned to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong>.`
+                : `<strong>🚚 4/6-Wheeler Manually Reserved:</strong> Bulky/fragile load assigned to <strong>Cargo Truck (Heavy 4/6-Wheeler)</strong> dispatch.`;
         }
         if (submitBtn) submitBtn.disabled = false;
     } else {
         if (meterBadge) {
             meterBadge.className = "capacity-badge-pill capacity-ok";
-            meterBadge.innerText = `🛵 Motorcycle Courier Capacity OK (${weight} kg / 25 kg max)`;
+            meterBadge.innerText = `🏍️ Motorcycle (2-Wheeler) OK (${weight.toFixed(1)} kg / 15 kg max)`;
         }
         if (meterNotice) meterNotice.style.display = "none";
         if (submitBtn) submitBtn.disabled = false;
@@ -2636,10 +2661,15 @@ async function handleBookParcelSubmit(e) {
     e.preventDefault();
 
     // 1. CAPACITY LIMIT CHECK
-    const weight = parseFloat(document.getElementById("newWeightKg")?.value || 2.0);
-    const items = parseInt(document.getElementById("newItemCount")?.value || 1, 10);
-    if (weight > 50 || items > 15) {
-        showToast("Cannot book: Cargo exceeds maximum capacity limit (50 kg / 15 pieces).", "warning");
+    const weight = parseFloat(document.getElementById("newWeightKg")?.value);
+    const items = parseInt(document.getElementById("newItemCount")?.value, 10);
+    const selectedVehicle = document.getElementById("newVehicleClass")?.value || "AUTO";
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 500 || !Number.isFinite(items) || items < 1 || items > 50) {
+        showToast("Cannot book: Cargo exceeds maximum fleet limit (500 kg / 50 pieces).", "warning");
+        return;
+    }
+    if (selectedVehicle === "Motorcycle (Express 2-Wheeler)" && (weight > 15 || items > 10)) {
+        showToast("Exceeds Motorcycle limit (15 kg / 10 pcs). Select Cargo Truck (Heavy 4/6-Wheeler) or Auto.", "warning");
         return;
     }
 
@@ -2673,7 +2703,9 @@ async function handleBookParcelSubmit(e) {
     const rawCod = document.getElementById("newCodAmount")?.value.trim() || "₱0.00";
     const cod = isPrepaid ? "₱0.00" : rawCod;
     const isFragile = document.getElementById("newIsFragile")?.checked === true;
-    const vehicleRequirement = weight > 25 ? "Cargo Van / Light Truck" : "Motorcycle (Express 2-Wheeler)";
+    const vehicleRequirement = (selectedVehicle === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicle === "AUTO" && (weight > 15 || items > 10)))
+        ? "Cargo Truck (Heavy 4/6-Wheeler)"
+        : "Motorcycle (Express 2-Wheeler)";
 
     if (!name) {
         showToast("Recipient Consignee name is required.", "warning");

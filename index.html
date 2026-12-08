@@ -624,7 +624,7 @@
                                 📦 Package Cargo & Capacity Limits
                             </span>
                             <span id="capacityStatusBadge" class="capacity-badge-pill capacity-ok">
-                                🛵 Motorcycle Courier Capacity OK (2.0 kg / 25 kg max)
+                                🏍️ Motorcycle (2-Wheeler) OK (2.0 kg / 15 kg max)
                             </span>
                         </div>
 
@@ -635,13 +635,22 @@
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                             <div class="form-group-row" style="margin: 0;">
-                                <label class="form-label-custom">Weight in kg (Max 50kg) *</label>
-                                <input type="number" id="newWeightKg" class="form-input-custom font-mono" value="2.0" min="0.1" max="50" step="0.5" oninput="updateBookingCalculations()" required>
+                                <label class="form-label-custom">Weight in kg (Max 500kg) *</label>
+                                <input type="number" id="newWeightKg" class="form-input-custom font-mono" value="2.0" min="0.1" max="500" step="0.5" oninput="updateBookingCalculations()" required>
                             </div>
                             <div class="form-group-row" style="margin: 0;">
-                                <label class="form-label-custom">Item Pieces (Max 15) *</label>
-                                <input type="number" id="newItemCount" class="form-input-custom font-mono" value="1" min="1" max="15" oninput="updateBookingCalculations()" required>
+                                <label class="form-label-custom">Item Pieces (Max 50) *</label>
+                                <input type="number" id="newItemCount" class="form-input-custom font-mono" value="1" min="1" max="50" oninput="updateBookingCalculations()" required>
                             </div>
+                        </div>
+
+                        <div class="form-group-row" style="margin-top: 10px; margin-bottom: 0;">
+                            <label class="form-label-custom">Vehicle Dispatch Class *</label>
+                            <select id="newVehicleClass" class="form-input-custom" onchange="updateBookingCalculations()">
+                                <option value="AUTO" selected>Auto by Weight / Load</option>
+                                <option value="Motorcycle (Express 2-Wheeler)">🏍️ Motorcycle (Express 2-Wheeler — Max 15kg / 10 pcs)</option>
+                                <option value="Cargo Truck (Heavy 4/6-Wheeler)">🚚 Cargo Truck (Heavy 4/6-Wheeler — Up to 500kg / 50 pcs)</option>
+                            </select>
                         </div>
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
@@ -729,7 +738,7 @@
                 <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱75.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">4. Weight & Cargo Capacity Limits</h4>
-                <p>Standard motorcycle courier dispatch enforces a strict maximum weight limit of 25.0 kg and 10 items. Shipments between 25.1 kg and 50.0 kg (or up to 15 items) are automatically upgraded to Cargo Van / Light Truck dispatch. Any single consignment exceeding 50.0 kg must be split into multiple separate waybills.</p>
+                <p>Motorcycle (Express 2-Wheeler) dispatch enforces a strict maximum weight limit of 15.0 kg and 10 items. Shipments between 15.1 kg and 500.0 kg (up to 50 items) — or bulky/fragile cargo manually selected — dispatch via Cargo Truck (Heavy 4/6-Wheeler). Any single consignment exceeding 500.0 kg or 50 items must be split into multiple separate waybills.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">5. Delivery Attempt Limits & Return to Hub</h4>
                 <p>SwiftLogistics couriers execute a maximum of three (3) legitimate delivery attempts. If delivery fails on all three attempts due to customer unavailability, incorrect destination, or gate refusal, the consignment is returned to Lipa Central Hub for sender reclaim.</p>
@@ -826,7 +835,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.9"></script>
+    <script src="app.js?v=4.9.10"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)
