@@ -682,10 +682,14 @@
                             <span><strong>Fragile Protection Protocol:</strong> Package will be flagged for bubble wrap, dual-walled shock insulation, and top-rack courier vehicle stowage.</span>
                         </div>
 
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
                             <span>Base Freight: <strong id="calcBaseShippingFee">₱120.00</strong></span>
+                            <span>Weight Fee: <strong id="calcWeightSurcharge">₱0.00</strong></span>
                             <span>Fragile Fee: <strong id="calcFragileSurcharge" style="color: #B45309;">₱0.00</strong></span>
-                            <span>Total Freight Tariff: <strong id="calcTotalFreightFee" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                            <span>Total Shipping Fee: <strong id="calcTotalFreightFee" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                        </div>
+                        <div id="calcFreightEquation" style="font-size: 11px; color: #78350F; font-family: var(--font-mono); margin-top: 6px; background: #FEF3C7; padding: 5px 8px; border-radius: 5px;">
+                            Equation: ₱120.00 (2-Wheeler Base, ≤3kg) + ₱0.00 (0.0 extra kg × ₱15) + ₱0.00 (Fragile) = ₱120.00
                         </div>
                     </div>
 
@@ -835,7 +839,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.10"></script>
+    <script src="app.js?v=4.9.11"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)

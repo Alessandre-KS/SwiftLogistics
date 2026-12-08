@@ -261,15 +261,10 @@
                             </div>
                         </div>
 
-                        <div class="form-grid-3col">
+                        <div class="form-grid-2col">
                             <div class="form-group-row">
                                 <label class="form-label-custom">Dimensions L &times; W &times; H (cm)</label>
                                 <input type="text" id="inputDimensionsCm" class="form-input-custom font-mono" placeholder="e.g. 30 x 20 x 15" oninput="updateLiveSticker()">
-                            </div>
-
-                            <div class="form-group-row">
-                                <label class="form-label-custom">Sender Declared Value (Optional — Claims)</label>
-                                <input type="text" id="inputDeclaredValue" class="form-input-custom font-mono" placeholder="e.g. ₱2,500.00" oninput="updateLiveSticker()">
                             </div>
 
                             <div class="form-group-row">
@@ -317,8 +312,12 @@
 
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
                                 <span>Base Freight: <strong id="manifestBaseFee">₱120.00</strong></span>
+                                <span>Weight Fee: <strong id="manifestWeightFee">₱0.00</strong></span>
                                 <span>Fragile Fee: <strong id="manifestFragileFee" style="color: #B45309;">₱0.00</strong></span>
-                                <span>Total Freight Tariff: <strong id="manifestTotalFreight" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                                <span>Total Shipping Fee: <strong id="manifestTotalFreight" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                            </div>
+                            <div id="manifestFreightEquation" style="font-size: 11px; color: #78350F; font-family: var(--font-mono); margin-top: 6px; background: #FEF3C7; padding: 6px 8px; border-radius: 5px;">
+                                Equation: ₱120.00 (2-Wheeler Base, ≤3 kg) + ₱0.00 (0.0 extra kg × ₱15) + ₱0.00 (Fragile) = ₱120.00
                             </div>
                         </div>
 
@@ -357,6 +356,17 @@
                             <div class="form-group-row">
                                 <label class="form-label-custom">Prepaid / Freight Payment Ref. (Optional)</label>
                                 <input type="text" id="inputPayRef" class="form-input-custom font-mono" placeholder="e.g. REF-9821481" oninput="updateLiveSticker()">
+                            </div>
+                        </div>
+
+                        <!-- TOTAL DOORSTEP COLLECTION EQUATION (ITEM COD + SHIPPING FEE) -->
+                        <div id="codTotalEquationBox" style="background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 8px; padding: 10px 12px; margin-top: 8px;">
+                            <label id="codIncludeShippingRow" style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 700; color: #9A3412; margin-bottom: 6px;">
+                                <input type="checkbox" id="inputIncludeShippingInCod" checked onchange="updateLiveSticker()" style="width: 16px; height: 16px; accent-color: #EA580C; cursor: pointer;">
+                                <span>Add Hub Shipping Fee to Doorstep COD Total (buyer shoulders shipping)</span>
+                            </label>
+                            <div id="codTotalEquationText" style="font-size: 11.5px; font-family: var(--font-mono); font-weight: 700; color: #0F172A; background: #FFFFFF; border: 1px dashed #FDBA74; border-radius: 6px; padding: 6px 9px;">
+                                Item COD (₱1,250.00) + Shipping Fee (₱120.00) = Total to Collect: ₱1,370.00
                             </div>
                         </div>
 
@@ -591,7 +601,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.10"></script>
+    <script src="app.js?v=4.9.11"></script>
 
     <script>
         // ============================================================================
@@ -1127,7 +1137,6 @@
             const category = document.getElementById("inputPackageCategory").value || "Electronics & Gadgets";
             const packagingType = document.getElementById("inputPackagingType")?.value || "Std Courier Pouch";
             const dimensionsCm = document.getElementById("inputDimensionsCm")?.value.trim() || "";
-            const declaredValue = document.getElementById("inputDeclaredValue")?.value.trim() || "";
             const weightRaw = parseFloat(document.getElementById("inputWeightKg")?.value);
             const weightVal = Number.isFinite(weightRaw) ? weightRaw : 2.0;
             const itemsRaw = parseInt(document.getElementById("inputItemCount")?.value, 10);
@@ -1138,22 +1147,33 @@
             const amount = document.getElementById("inputAmount").value.trim() || "₱1,250.00";
 
             // FREIGHT TARIFF & VEHICLE CAPACITY CALCULATIONS
-            const baseFee = 120.00;
-            const fragileSurcharge = isFragile ? 75.00 : 0.00;
-            const totalFreight = baseFee + fragileSurcharge;
             const isOverFleetMax = !Number.isFinite(weightRaw) || weightVal <= 0 || weightVal > 500 || !Number.isFinite(itemsRaw) || itemsVal < 1 || itemsVal > 50;
             const isMotoLimitExceeded = !isOverFleetMax && selectedVehicleClass === "Motorcycle (Express 2-Wheeler)" && (weightVal > 15 || itemsVal > 10);
             const isCapacityInvalid = isOverFleetMax || isMotoLimitExceeded;
             const requiresTruck = !isCapacityInvalid && (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightVal > 15 || itemsVal > 10)));
             const vehicleReqShort = requiresTruck ? "🚚 Cargo Truck (4/6-Wheeler)" : "🏍️ Motorcycle (2-Wheeler)";
 
+            const tariff = (typeof computeFreightTariff === "function")
+                ? computeFreightTariff(weightVal, requiresTruck ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)", isFragile)
+                : { isTruck: requiresTruck, baseFee: requiresTruck ? 350 : 120, includedKg: requiresTruck ? 20 : 3, ratePerExtraKg: requiresTruck ? 10 : 15, extraKg: 0, weightFee: 0, fragileFee: isFragile ? 75 : 0, totalFreight: (requiresTruck ? 350 : 120) + (isFragile ? 75 : 0) };
+            const totalFreight = tariff.totalFreight;
+            const fmtPeso = (typeof formatPeso === "function") ? formatPeso : (n => "₱" + Number(n || 0).toFixed(2));
+            const prsPeso = (typeof parsePesoAmount === "function") ? parsePesoAmount : (s => parseFloat(String(s || "").replace(/[^0-9.]/g, "")) || 0);
+
             const baseFeeEl = document.getElementById("manifestBaseFee");
+            const weightFeeEl = document.getElementById("manifestWeightFee");
             const fragileFeeEl = document.getElementById("manifestFragileFee");
             const totalFreightEl = document.getElementById("manifestTotalFreight");
+            const freightEqEl = document.getElementById("manifestFreightEquation");
             const fragileNoticeEl = document.getElementById("manifestFragileNotice");
-            if (baseFeeEl) baseFeeEl.innerText = `₱${baseFee.toFixed(2)}`;
-            if (fragileFeeEl) fragileFeeEl.innerText = isFragile ? `+₱${fragileSurcharge.toFixed(2)}` : "₱0.00";
-            if (totalFreightEl) totalFreightEl.innerText = `₱${totalFreight.toFixed(2)}`;
+            if (baseFeeEl) baseFeeEl.innerText = fmtPeso(tariff.baseFee);
+            if (weightFeeEl) weightFeeEl.innerText = fmtPeso(tariff.weightFee);
+            if (fragileFeeEl) fragileFeeEl.innerText = isFragile ? `+${fmtPeso(tariff.fragileFee)}` : "₱0.00";
+            if (totalFreightEl) totalFreightEl.innerText = fmtPeso(totalFreight);
+            if (freightEqEl) {
+                const tierDesc = tariff.isTruck ? "4/6-Wheeler Base, ≤20 kg" : "2-Wheeler Base, ≤3 kg";
+                freightEqEl.innerText = `Equation: ${fmtPeso(tariff.baseFee)} (${tierDesc}) + ${fmtPeso(tariff.weightFee)} (${tariff.extraKg.toFixed(1)} extra kg × ₱${tariff.ratePerExtraKg}) + ${fmtPeso(tariff.fragileFee)} (Fragile) = ${fmtPeso(totalFreight)}`;
+            }
             if (fragileNoticeEl) fragileNoticeEl.style.display = isFragile ? "flex" : "none";
 
             const capBadge = document.getElementById("manifestCapacityBadge");
@@ -1232,11 +1252,8 @@
 
             const stickerDimsEl = document.getElementById("stickerDimensionsVal");
             if (stickerDimsEl) {
-                const extraParts = [];
-                if (dimensionsCm) extraParts.push(`Dim: ${dimensionsCm} cm`);
-                if (declaredValue) extraParts.push(`Value: ${declaredValue}`);
-                stickerDimsEl.innerText = extraParts.join(" • ");
-                stickerDimsEl.style.display = extraParts.length ? "block" : "none";
+                stickerDimsEl.innerText = dimensionsCm ? `Dim: ${dimensionsCm} cm` : "";
+                stickerDimsEl.style.display = dimensionsCm ? "block" : "none";
             }
 
             const stickerPkgEl = document.getElementById("stickerPackaging");
@@ -1261,12 +1278,41 @@
                 }
             }
 
+            const itemCodNum = prsPeso(amount);
+            const includeShipInCod = currentSelectedPayment === "COD" && document.getElementById("inputIncludeShippingInCod")?.checked === true;
+            const totalCollectNum = currentSelectedPayment === "COD"
+                ? (itemCodNum + (includeShipInCod ? totalFreight : 0))
+                : 0;
+
+            const codIncludeRow = document.getElementById("codIncludeShippingRow");
+            const codEqBox = document.getElementById("codTotalEquationBox");
+            const codEqText = document.getElementById("codTotalEquationText");
+            if (codIncludeRow) codIncludeRow.style.display = currentSelectedPayment === "COD" ? "flex" : "none";
+            if (codEqBox) {
+                codEqBox.style.background = currentSelectedPayment === "COD" ? "#FFF7ED" : "#F8FAFC";
+                codEqBox.style.borderColor = currentSelectedPayment === "COD" ? "#FED7AA" : "#E2E8F0";
+            }
+            if (codEqText) {
+                if (currentSelectedPayment === "COD") {
+                    codEqText.innerText = includeShipInCod
+                        ? `Item COD (${fmtPeso(itemCodNum)}) + Shipping Fee (${fmtPeso(totalFreight)}) = Total to Collect: ${fmtPeso(totalCollectNum)}`
+                        : `Item COD (${fmtPeso(itemCodNum)}) + Shipping Paid by Sender (${fmtPeso(totalFreight)}) = Total to Collect: ${fmtPeso(totalCollectNum)}`;
+                } else {
+                    codEqText.innerText = `Prepaid Order — Collect ₱0.00 at Doorstep • Hub Shipping Fee Paid by Sender: ${fmtPeso(totalFreight)}`;
+                }
+            }
+
             const stickerFreightEl = document.getElementById("stickerFreightLine");
             if (stickerFreightEl) {
-                const freightPrefix = currentSelectedPayment === "COD" ? "Hub Freight" : "Hub Freight Paid";
-                stickerFreightEl.innerText = isFragile
-                    ? `${freightPrefix}: ₱${totalFreight.toFixed(2)} (incl. ₱75 Fragile)`
-                    : `${freightPrefix}: ₱${totalFreight.toFixed(2)}`;
+                if (currentSelectedPayment === "COD") {
+                    stickerFreightEl.innerText = includeShipInCod
+                        ? `Item ${fmtPeso(itemCodNum)} + Ship ${fmtPeso(totalFreight)}`
+                        : `Hub Shipping Paid: ${fmtPeso(totalFreight)}`;
+                } else {
+                    stickerFreightEl.innerText = isFragile
+                        ? `Hub Shipping Paid: ${fmtPeso(totalFreight)} (incl. ₱75 Fragile)`
+                        : `Hub Shipping Paid: ${fmtPeso(totalFreight)}`;
+                }
             }
 
             // STEP 4: ASSIGN LOGISTICS SORTATION ROUTE CODE BASED ON DESTINATION TOWN
@@ -1323,9 +1369,9 @@
                 payBox.style.background = "#FFF7ED";
                 payLabel.innerText = "CASH ON DELIVERY (COD)";
                 payLabel.style.color = "#9A3412";
-                payAmt.innerText = amount;
+                payAmt.innerText = fmtPeso(totalCollectNum);
                 payAmt.style.color = "#EA580C";
-                payStatus.innerText = "COLLECT FOR MERCHANT REMITTANCE";
+                payStatus.innerText = includeShipInCod ? "ITEM + SHIPPING INCLUDED" : "ITEM COD ONLY • SHIP PAID";
                 payStatus.style.color = "#B45309";
             } else if (currentSelectedPayment === "Debit") {
                 payBox.style.borderColor = "#2563EB";
@@ -1401,17 +1447,26 @@
                 const category = document.getElementById("inputPackageCategory").value;             // SHIPMENT CATEGORY (ELECTRONICS/APPAREL)
                 const packagingType = document.getElementById("inputPackagingType")?.value || "Std Courier Pouch";
                 const dimensionsCm = document.getElementById("inputDimensionsCm")?.value.trim() || "";
-                const declaredValue = document.getElementById("inputDeclaredValue")?.value.trim() || "";
                 const isFragile = document.getElementById("inputIsFragile")?.checked === true;
                 const handlingFlags = getSelectedHandlingFlags();
-                const fragileSurcharge = isFragile ? 75.00 : 0.00;
-                const baseShippingFee = 120.00;
-                const totalFreightFee = baseShippingFee + fragileSurcharge;
                 const vehicleRequirement = (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightKg > 15 || itemCount > 10)))
                     ? "Cargo Truck (Heavy 4/6-Wheeler)"
                     : "Motorcycle (Express 2-Wheeler)";
+                const tariff = (typeof computeFreightTariff === "function")
+                    ? computeFreightTariff(weightKg, vehicleRequirement, isFragile)
+                    : { baseFee: vehicleRequirement.includes("Truck") ? 350 : 120, weightFee: 0, fragileFee: isFragile ? 75 : 0, totalFreight: (vehicleRequirement.includes("Truck") ? 350 : 120) + (isFragile ? 75 : 0) };
+                const fragileSurcharge = tariff.fragileFee;
+                const baseShippingFee = tariff.baseFee;
+                const weightSurcharge = tariff.weightFee;
+                const totalFreightFee = tariff.totalFreight;
 
-                const amount = document.getElementById("inputAmount").value.trim();                 // DECLARED CARGO VALUE / COD AMOUNT IN PESOS
+                const amount = document.getElementById("inputAmount").value.trim();                 // MERCHANT COD ITEM AMOUNT IN PESOS
+                const includeShipInCod = currentSelectedPayment === "COD" && document.getElementById("inputIncludeShippingInCod")?.checked === true;
+                const prsPeso = (typeof parsePesoAmount === "function") ? parsePesoAmount : (s => parseFloat(String(s || "").replace(/[^0-9.]/g, "")) || 0);
+                const fmtPeso = (typeof formatPeso === "function") ? formatPeso : (n => "₱" + Number(n || 0).toFixed(2));
+                const totalCollectNum = currentSelectedPayment === "COD"
+                    ? (prsPeso(amount) + (includeShipInCod ? totalFreightFee : 0))
+                    : 0;
                 const payRef = document.getElementById("inputPayRef").value.trim();                 // DIGITAL PAYMENT TRANSACTION REFERENCE
                 const combinedPackage = `${desc} (${category})`;                                    // FULL CARGO CLASSIFICATION STRING
 
@@ -1442,16 +1497,17 @@
                     itemCount: itemCount,
                     packagingType: packagingType,
                     dimensionsCm: dimensionsCm,
-                    declaredValue: declaredValue,
                     isFragile: isFragile,
                     fragileSurcharge: fragileSurcharge,
+                    weightSurcharge: weightSurcharge,
                     baseShippingFee: baseShippingFee,
                     totalFreightFee: totalFreightFee,
+                    shippingIncludedInCod: includeShipInCod,
                     vehicleRequirement: vehicleRequirement,
                     handlingFlags: handlingFlags,
                     paymentMethod: currentSelectedPayment,                                          // PAYMENT MODE (COD / EWALLET / CARD)
                     paymentStatus: currentSelectedPayment === "COD" ? "pending_collection" : "paid", // CLEARANCE STATUS
-                    cod: currentSelectedPayment === "COD" ? (amount || "₱0.00") : "₱0.00",          // DOORSTEP COLLECTION (0 FOR PREPAID)
+                    cod: currentSelectedPayment === "COD" ? fmtPeso(totalCollectNum) : "₱0.00",     // DOORSTEP COLLECTION (0 FOR PREPAID)
                     status: "Arrived at Hub",                                                      // INITIAL LOGISTICS DOCK STATUS
                     paymentRef: payRef || null,                                                     // PAYMENT REFERENCE CODE
                     bookedByUid: bookedByUid,
@@ -1496,11 +1552,13 @@
             const vEl = document.getElementById("inputVehicleClass");
             const fEl = document.getElementById("inputIsFragile");
             const tEl = document.getElementById("inputAgreeTerms");
+            const sEl = document.getElementById("inputIncludeShippingInCod");
             if (wEl) wEl.value = "2.0";
             if (iEl) iEl.value = "1";
             if (vEl) vEl.value = "AUTO";
             if (fEl) fEl.checked = false;
             if (tEl) tEl.checked = true;
+            if (sEl) sEl.checked = true;
             ["flagThisSideUp", "flagKeepDry", "flagPerishable", "flagHighValue"].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.checked = false;
