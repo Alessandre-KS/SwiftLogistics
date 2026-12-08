@@ -31,6 +31,17 @@
     }
 }(typeof self !== "undefined" ? self : this, function () {
 
+    // INTERNAL HTML ESCAPING UTILITY TO PREVENT DOM XSS
+    function escapeHtml(val) {
+        if (val == null) return "";
+        return String(val)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
     // ============================================================================
     // SECTION 1: SENTRY CONFIGURATION & INTERNAL STATE REPOSITORY
     // ============================================================================
@@ -213,7 +224,11 @@
                     const raw = String(e.newValue || "");
                     const me = getCurrentWorkerSession();
                     if (raw === "quarantined" || (raw.startsWith("quarantined:") && raw.slice(12) === me.id)) {
-                        if (!isQuarantined) showLockoutModal(currentIncident);
+                        isQuarantined = true;
+                        if (!currentIncident) {
+                            currentIncident = { staffId: me.id, staffName: me.name, reason: "Session quarantined by active TripwireJS lock." };
+                        }
+                        showLockoutModal(currentIncident);
                     } else if (raw === "active" || (raw.startsWith("active:") && raw.slice(7) === me.id)) {
                         if (isQuarantined) resetSession(true);
                     }
@@ -251,10 +266,13 @@
 
         // STEP 2: HONEYPOT CANARY TRAP CHECK (DECOY DOCUMENT ACCESS)
         // ATTACKERS SCRAPING SEQUENTIALLY WILL INEVITABLY PROBE CANARY CODES
-        if (cleanKey === config.canaryId.toUpperCase() || cleanKey === "CUST-0000") {
+        if (cleanKey === (config.canaryId || "TRK-0000").toUpperCase() || cleanKey === "CUST-0000") {
             return triggerContainment("HONEYPOT_CANARY_TRIPPED", {
                 reason: "Automated crawler accessed decoy honeypot document (" + config.canaryId + ").",
                 queryCount: queryTimestamps.length + 1,
+                recordsExposed: 0,
+                recordsProtected: 5000,
+                percentSafe: "100%",
                 velocity: "Immediate Tripwire",
                 staff: staff
             });
@@ -326,8 +344,8 @@
             velocity: m.velocity || "11.1 req/s (BOT SPEED)",
             containmentTimeMs: m.containmentTimeMs || 18,
             reason: m.reason || "Robotic query velocity exceeded human limits.",
-            recordsExposed: m.recordsExposed || 31,
-            recordsProtected: m.recordsProtected || 4969,
+            recordsExposed: m.recordsExposed !== undefined ? m.recordsExposed : 31,
+            recordsProtected: m.recordsProtected !== undefined ? m.recordsProtected : 4969,
             percentSafe: m.percentSafe || "99.38%"
         };
 
@@ -458,22 +476,22 @@
                 </div>
                 <h2 style="font-size:19px; font-weight:700; color:#991B1B; margin:0 0 8px 0; letter-spacing:-0.2px;">401 UNAUTHORIZED: SESSION REVOKED</h2>
                 <p style="font-size:13px; color:#475569; line-height:1.45; margin:0 0 18px 0;">
-                    ${inc.reason || 'TripwireJS detected anomalous activity exceeding authorized human limits.'}
-                    Session token for <strong>${inc.staffName || 'Staff Member'}</strong> has been <strong>quarantined across Google Cloud</strong> in ${inc.containmentTimeMs || 18}ms.
+                    ${escapeHtml(inc.reason || 'TripwireJS detected anomalous activity exceeding authorized human limits.')}
+                    Session token for <strong>${escapeHtml(inc.staffName || 'Staff Member')}</strong> has been <strong>quarantined across Google Cloud</strong> in ${escapeHtml(inc.containmentTimeMs || 18)}ms.
                 </p>
 
                 <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 16px; margin-bottom:18px; display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:left; font-size:12px;">
                     <div>
                         <span style="font-size:10.5px; color:#64748B; text-transform:uppercase; font-weight:700;">Containment Time:</span>
-                        <div><strong style="color:#1E293B;">${inc.containmentTimeMs || 18} Milliseconds</strong></div>
+                        <div><strong style="color:#1E293B;">${escapeHtml(inc.containmentTimeMs || 18)} Milliseconds</strong></div>
                     </div>
                     <div>
                         <span style="font-size:10.5px; color:#64748B; text-transform:uppercase; font-weight:700;">Trigger Event:</span>
-                        <div><strong style="color:#DC2626;">${inc.triggerType || 'Rate Limit Exceeded'}</strong></div>
+                        <div><strong style="color:#DC2626;">${escapeHtml(inc.triggerType || 'Rate Limit Exceeded')}</strong></div>
                     </div>
                     <div>
                         <span style="font-size:10.5px; color:#64748B; text-transform:uppercase; font-weight:700;">Database Preserved:</span>
-                        <div><strong style="color:#059669;">${inc.percentSafe || '99.38%'} (Intact)</strong></div>
+                        <div><strong style="color:#059669;">${escapeHtml(inc.percentSafe || '99.38%')} (Intact)</strong></div>
                     </div>
                     <div>
                         <span style="font-size:10.5px; color:#64748B; text-transform:uppercase; font-weight:700;">Administrator Alert:</span>
@@ -489,7 +507,7 @@
                     <span style="background:#F1F5F9; border:1px solid #CBD5E1; color:#475569; font-weight:600; padding:9px 14px; border-radius:6px; font-size:12px;">
                         🔒 Awaiting Administrator Restore in Tripwire SOC
                     </span>
-                    <button onclick="window.location.href='login.html'" style="background:#FFFFFF; border:1px solid #CBD5E1; color:#1E293B; font-weight:600; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:12.5px;">
+                    <button onclick="try { localStorage.removeItem('swift_session_user'); } catch(_){} window.location.href='login.html'" style="background:#FFFFFF; border:1px solid #CBD5E1; color:#1E293B; font-weight:600; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:12.5px;">
                         Return to Sign-In
                     </button>
                 </div>

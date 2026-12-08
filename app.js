@@ -20,7 +20,7 @@
 
 // FIREBASE CONNECTION CREDENTIALS FOR SWIFTLOGISTICS HUB
 const firebaseConfig = (typeof window !== "undefined" && window.FIREBASE_CONFIG) ? window.FIREBASE_CONFIG : {
-    apiKey: "AIzaSyAtoLR9SVRQIgnFgwqQ6kPuTVA23cp0Ibw",
+    apiKey: "YOUR_FIREBASE_API_KEY",
     authDomain: "swiftlogistics-hub-9821.firebaseapp.com",
     projectId: "swiftlogistics-hub-9821",
     storageBucket: "swiftlogistics-hub-9821.appspot.com",
@@ -28,6 +28,32 @@ const firebaseConfig = (typeof window !== "undefined" && window.FIREBASE_CONFIG)
     appId: "1:530084042857:web:8cf0d16df33418579d4a0f",
     measurementId: "G-65492H4Z5D"
 };
+
+// SHARED SECURITY & SANITIZATION HELPERS FOR SWIFTLOGISTICS HUB
+function escapeHtml(val) {
+    if (val == null) return "";
+    return String(val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function escapeJsAttr(val) {
+    if (val == null) return "";
+    return escapeHtml(
+        String(val)
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, "")
+            .replace(/\n/g, "")
+    );
+}
+
+function isSafePodDataUrl(val) {
+    return typeof val === "string" && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val);
+}
 
 // FIREBASE COMPAT SDK INSTANCES & CONNECTION STATUS
 let app, auth, db;
@@ -123,6 +149,9 @@ function getCityCoordinates(city = "", barangay = "") {
     if (raw.includes("marawoy")) return { ...BATANGAS_GEO_PRESETS.MARAWOY };
     if (raw.includes("tambo")) return { ...BATANGAS_GEO_PRESETS.TAMBO };
     if (raw.includes("sabang")) return { ...BATANGAS_GEO_PRESETS.SABANG };
+    if (raw.includes("sico")) return { ...BATANGAS_GEO_PRESETS.SICO };
+    if (raw.includes("poblacion")) return { ...BATANGAS_GEO_PRESETS.POBLACION };
+    if (raw.includes("antipolo")) return { ...BATANGAS_GEO_PRESETS.ANTIPOLO };
     if (raw.includes("inosloban")) return { ...BATANGAS_GEO_PRESETS.INOSLOBAN };
     if (raw.includes("balintawak")) return { ...BATANGAS_GEO_PRESETS.BALINTAWAK };
     if (raw.includes("tanauan")) return { ...BATANGAS_GEO_PRESETS.TANAUAN };
@@ -650,8 +679,8 @@ function getParcelsForDriver(driverId, driverName) {
         const assignedId = (p.assignedDriverId || p.assignedDriverUid || "").toLowerCase().trim();
 
         const idMatch = cleanId && (assignedId === cleanId);
-        const nameMatch = cleanName && (assigned.includes(cleanName) || cleanName.includes(assigned));
-        const aliasMatch = (cleanName.includes("tom") || cleanId.includes("maewsenpai")) && 
+        const nameMatch = assigned && cleanName && (assigned.includes(cleanName) || cleanName.includes(assigned));
+        const aliasMatch = assigned && (cleanName.includes("tom") || cleanId.includes("maewsenpai")) && 
                            (assigned.includes("tom") || assigned.includes("cruise") || assignedId.includes("maewsenpai"));
 
         return idMatch || nameMatch || aliasMatch;
@@ -660,6 +689,9 @@ function getParcelsForDriver(driverId, driverName) {
 
 // EXPORT TO WINDOW FOR GLOBAL REUSE ACROSS DISPATCH TERMINALS
 if (typeof window !== "undefined") {
+    window.escapeHtml = escapeHtml;
+    window.escapeJsAttr = escapeJsAttr;
+    window.isSafePodDataUrl = isSafePodDataUrl;
     window.DEFAULT_DRIVER_LOCATIONS = DEFAULT_DRIVER_LOCATIONS;
     window.getLocalDriverLocations = getLocalDriverLocations;
     window.getRegisteredDrivers = getRegisteredDrivers;
@@ -1231,7 +1263,7 @@ async function addParcelRecord(parcelData) {
         assignedDriverId: parcelData.assignedDriverId || "",                    // DISPATCHED COURIER STAFF ID
         package: parcelData.package || "General Merchandise Parcel",            // CARGO MANIFEST ITEM DESCRIPTION
         paymentMethod: parcelData.paymentMethod || "COD",                       // PAYMENT SETTLEMENT METHOD
-        paymentStatus: parcelData.paymentStatus || "pending_collection",        // FINANCIAL CLEARANCE STATUS
+        paymentStatus: parcelData.paymentStatus || ((["DEBIT", "GCASH", "MAYA", "PREPAID"].includes((parcelData.paymentMethod || "").toUpperCase())) ? "paid" : "pending_collection"), // FINANCIAL CLEARANCE STATUS
         cod: parcelData.cod || "₱0.00",                                         // CASH TO COLLECT FROM RECIPIENT IN PESOS
         isFragile: isFragile,                                                   // SPECIAL HANDLING BREAKABLE CARGO FLAG
         fragileSurcharge: fragileFee,                                           // ₱75.00 SPECIAL HANDLING SURCHARGE
@@ -1337,17 +1369,20 @@ async function logParcelDeliveryAttempt(trackingNo, reason = "Customer Not Avail
     const item = parcelsList.find(p => p.trackingNo === trackingNo);
     if (!item) return false;
 
-    // INCREMENT CURRENT ATTEMPTS COUNT (STARTS AT 1)
-    const prevAttempts = item.attempts || 1;
-    const newAttemptNo = prevAttempts + 1;
-    item.attempts = newAttemptNo;
+    // INCREMENT FAILED DELIVERY ATTEMPTS COUNT (STARTS AT 0 -> 1/3, 2/3, 3/3)
+    const prevFailed = Number.isFinite(Number(item.failedAttempts))
+        ? Number(item.failedAttempts)
+        : (Array.isArray(item.attemptHistory) ? item.attemptHistory.length : 0);
+    const currentAttemptNo = prevFailed + 1;
+    item.failedAttempts = currentAttemptNo;
+    item.attempts = currentAttemptNo;
 
     if (!Array.isArray(item.attemptHistory)) {
         item.attemptHistory = [];
     }
 
     const attemptEntry = {
-        attemptNumber: prevAttempts,
+        attemptNumber: currentAttemptNo,
         timestamp: new Date().toISOString(),
         reason: reason || "Customer Not Available / Gate Closed",
         notes: notes || "",
@@ -1361,10 +1396,10 @@ async function logParcelDeliveryAttempt(trackingNo, reason = "Customer Not Avail
     item.lastAttemptAt = new Date().toISOString();
 
     // UPDATE TRANSIT LIFECYCLE STATUS ACCORDING TO ATTEMPTS LIMIT (MAX 3 ATTEMPTS)
-    if (newAttemptNo > 3) {
+    if (currentAttemptNo >= 3) {
         item.status = "Failed Delivery - Max Attempts Exceeded (Return to Hub)";
     } else {
-        item.status = `Attempted Delivery (${prevAttempts}/3 - ${reason})`;
+        item.status = `Attempted Delivery (${currentAttemptNo}/3 - ${reason})`;
     }
 
     // CACHE UPDATED RECORD IN LOCAL BROWSER STORAGE
@@ -1494,8 +1529,8 @@ async function signInStaff(email, password) {
 
     const clean = email.toLowerCase().trim();
 
-    // 1. OWNER / ADMINISTRATOR LOGIN (BOSSING JEFF)
-    if (clean === "jeff@swiftlogistics.ph" || clean.includes("jeff") || clean.includes("bossing")) {
+    // 1. OWNER / ADMINISTRATOR LOGIN (BOSSING JEFF — EXACT EMAIL ONLY)
+    if (clean === "jeff@swiftlogistics.ph") {
         const user = {
             uid: "usr_jeff",
             email: "jeff@swiftlogistics.ph",
@@ -1639,12 +1674,23 @@ async function signInStaff(email, password) {
     };
 }
 
-// TERMINATE EMPLOYEE SESSION AND REDIRECT TO LOGIN PORTAL
+// TERMINATE EMPLOYEE SESSION AND PURGE CACHED PII BEFORE REDIRECT
 function signOutStaff() {
     if (isFirebaseOnline && auth) {
         auth.signOut().catch(() => {});
     }
-    localStorage.removeItem("swift_session_user");
+    try {
+        localStorage.removeItem("swift_session_user");
+        localStorage.removeItem("swift_parcels_db");
+        localStorage.removeItem("swift_staff_directory");
+        localStorage.removeItem("swift_pending_registrations");
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("totp_sec_")) {
+                localStorage.removeItem(k);
+            }
+        }
+    } catch (e) {}
     window.location.href = "login.html";
 }
 
@@ -1752,10 +1798,10 @@ function renderParcelResultCard(found) {
             const isOut = (found.status || "").includes("Out for Delivery");
             elAssignedDriver.innerHTML = `
                 <span style="display:inline-flex; align-items:center; gap:4px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; padding:2px 8px; border-radius:12px;">
-                    ${getVehicleEmoji(found.driverVehicle)} <strong>${found.assignedDriver}</strong> (${found.driverVehicle || 'Motorcycle'})
+                    ${getVehicleEmoji(found.driverVehicle)} <strong>${escapeHtml(found.assignedDriver)}</strong> (${escapeHtml(found.driverVehicle || 'Motorcycle')})
                 </span>
                 ${isOut ? `
-                    <button class="btn-table-track" style="margin-left:6px;" onclick="focusDriverLocationByParcel('${found.trackingNo}')" title="View live driver location on Fleet Radar">
+                    <button class="btn-table-track" style="margin-left:6px;" onclick="focusDriverLocationByParcel('${escapeJsAttr(found.trackingNo)}')" title="View live driver location on Fleet Radar">
                         📍 Live Driver GPS
                     </button>
                 ` : ''}
@@ -1795,7 +1841,7 @@ function renderParcelResultCard(found) {
             }
             if (elRem) elRem.innerText = found.proofRemarks || "Signed and handed over to recipient.";
 
-            if (typeof found.proofPhoto === "string" && found.proofPhoto.startsWith("data:image/")) {
+            if (isSafePodDataUrl(found.proofPhoto)) {
                 if (elImg) elImg.src = found.proofPhoto;
                 if (elWrap) elWrap.style.display = "block";
                 if (elMissing) elMissing.style.display = "none";
@@ -1818,7 +1864,7 @@ function openPodPhotoLightbox(trackingNo) {
         parcelsList = getLocalParcels();
     }
     const parcel = parcelsList.find(p => p.trackingNo === clean);
-    if (!parcel || typeof parcel.proofPhoto !== "string" || !parcel.proofPhoto.startsWith("data:image/")) {
+    if (!parcel || !isSafePodDataUrl(parcel.proofPhoto)) {
         if (typeof showToast === "function") showToast("No POD photo evidence attached for this consignment.", "warning");
         return;
     }
@@ -1915,10 +1961,10 @@ function renderManifestTable() {
     // 2. FILTER ACCORDING TO LIVE KEYWORD SEARCH INPUT
     if (filterText) {
         filtered = filtered.filter(p => 
-            p.trackingNo.toUpperCase().includes(filterText) ||
-            p.name.toUpperCase().includes(filterText) ||
-            p.city.toUpperCase().includes(filterText) ||
-            p.package.toUpperCase().includes(filterText) ||
+            (p.trackingNo || "").toUpperCase().includes(filterText) ||
+            (p.name || "").toUpperCase().includes(filterText) ||
+            (p.city || "").toUpperCase().includes(filterText) ||
+            (p.package || "").toUpperCase().includes(filterText) ||
             (p.status && p.status.toUpperCase().includes(filterText))
         );
     }
@@ -1969,15 +2015,17 @@ function renderManifestTable() {
         const tr = document.createElement("tr");
 
         // DYNAMIC COLOR CODING FOR SHIPMENT TRANSIT BADGE
+        const statusStr = p.status || "Pending";
+        const safeTrkAttr = escapeJsAttr(p.trackingNo || "");
         let badgeColor = "background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;";
-        if (p.status.includes("Delivered")) {
+        if (statusStr.includes("Delivered")) {
             badgeColor = "background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;";
-        } else if (p.status.includes("Hub") || p.status.includes("Pickup") || p.status.includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId)) {
+        } else if (statusStr.includes("Hub") || statusStr.includes("Pickup") || statusStr.includes("Waiting") || (!p.assignedDriver && !p.assignedDriverId)) {
             badgeColor = "background:#FEF3C7; color:#B45309; border:1px solid #FDE68A;";
         }
 
-        // PAYMENT METHOD BADGE (COD VS DEBIT CARD VS E-WALLET)
-        let payBadge = `<span class="pay-badge pay-badge-cod">COD ${p.cod}</span>`;
+        // PAYMENT METHOD BADGE (COD VS DEBIT CARD VS E-WALLET VS PREPAID)
+        let payBadge = `<span class="pay-badge pay-badge-cod">COD ${escapeHtml(p.cod || "₱0.00")}</span>`;
         const pm = (p.paymentMethod || "").toUpperCase();
         const codText = (p.cod || "").toUpperCase();
 
@@ -1987,53 +2035,55 @@ function renderManifestTable() {
             payBadge = `<span class="pay-badge pay-badge-gcash">GCASH (PAID)</span>`;
         } else if (pm === "MAYA" || codText.includes("MAYA")) {
             payBadge = `<span class="pay-badge pay-badge-maya">MAYA (PAID)</span>`;
+        } else if (pm === "PREPAID" || codText.includes("PREPAID") || codText.includes("PAID") || p.paymentStatus === "paid") {
+            payBadge = `<span class="pay-badge pay-badge-debit">PREPAID (PAID)</span>`;
         }
 
         // FORMATTED ADDRESS AND LANDMARK DISPLAY
-        let locationDisplay = p.city;
+        let locationDisplay = escapeHtml(p.city || "");
         if (p.addressDetails) {
-            locationDisplay = `<div><strong>${p.city}</strong><div style="font-size:10.5px; color:var(--text-muted); line-height:1.2; margin-top:2px;">${p.addressDetails}</div></div>`;
+            locationDisplay = `<div><strong>${escapeHtml(p.city || "")}</strong><div style="font-size:10.5px; color:var(--text-muted); line-height:1.2; margin-top:2px;">${escapeHtml(p.addressDetails)}</div></div>`;
         }
 
         // FORMATTED ITEM DETAILS WITH FRAGILE SURCHARGE, WEIGHT & EDD
         const fragileTag = p.isFragile ? `<span class="fragile-badge-pill" style="margin-left:4px;">⚠️ Fragile (+₱75)</span>` : '';
-        const weightTag = `<div style="font-size:10px; color:var(--text-muted); margin-top:2px;">📦 ${p.weightKg || 2.0} kg &bull; ${p.itemCount || 1} pc(s)</div>`;
-        const eddTag = `<div style="font-size:10px; color:#059669; font-weight:700; margin-top:2px;">📅 Est: ${p.estimatedDeliveryDate || 'Tomorrow'}</div>`;
+        const weightTag = `<div style="font-size:10px; color:var(--text-muted); margin-top:2px;">📦 ${escapeHtml(p.weightKg || 2.0)} kg &bull; ${escapeHtml(p.itemCount || 1)} pc(s)</div>`;
+        const eddTag = `<div style="font-size:10px; color:#059669; font-weight:700; margin-top:2px;">📅 Est: ${escapeHtml(p.estimatedDeliveryDate || 'Tomorrow')}</div>`;
 
         tr.innerHTML = `
             <td style="width: 34px; text-align: center;">
-                <input type="checkbox" class="parcel-checkbox" value="${p.trackingNo}" onchange="updateBatchDispatchBar()" style="cursor: pointer;">
+                <input type="checkbox" class="parcel-checkbox" value="${escapeHtml(p.trackingNo || "")}" onchange="updateBatchDispatchBar()" style="cursor: pointer;">
             </td>
-            <td class="font-mono" style="font-weight:700; color:var(--courier-orange);">${p.trackingNo}</td>
-            <td style="font-weight:600; color:var(--text-title);">${p.name}</td>
-            <td class="font-mono" style="color:var(--text-muted); font-size:11.5px;">${p.phone}</td>
+            <td class="font-mono" style="font-weight:700; color:var(--courier-orange);">${escapeHtml(p.trackingNo || "")}</td>
+            <td style="font-weight:600; color:var(--text-title);">${escapeHtml(p.name || "")}</td>
+            <td class="font-mono" style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(p.phone || "")}</td>
             <td>${locationDisplay}</td>
             <td>
-                <div>${p.package} ${fragileTag}</div>
+                <div>${escapeHtml(p.package || "")} ${fragileTag}</div>
                 ${weightTag}
                 ${eddTag}
             </td>
             <td>${payBadge}</td>
             <td>
                 <span style="font-size:11px; font-weight:700; padding:3px 8px; border-radius:20px; display:inline-block; ${badgeColor}">
-                    ${p.status}
+                    ${escapeHtml(statusStr)}
                 </span>
                 ${p.assignedDriver ? `
                     <div style="margin-top:4px;">
                         <span style="font-size:10px; font-weight:700; color:#1E40AF; background:#EFF6FF; border:1px solid #DBEAFE; padding:1px 6px; border-radius:10px; display:inline-flex; align-items:center; gap:3px;">
-                            ${getVehicleEmoji(p.driverVehicle)} ${p.assignedDriver}
+                            ${getVehicleEmoji(p.driverVehicle)} ${escapeHtml(p.assignedDriver)}
                         </span>
                     </div>
                 ` : ''}
             </td>
             <td style="text-align:right;">
-                <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px;" onclick="quickLookup('${p.trackingNo}', true)">Track</button>
-                <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px;" onclick="openUpdateStatusModal('${p.trackingNo}')">Dispatch</button>
-                ${(p.status || "").includes("Delivered") && typeof p.proofPhoto === "string" && p.proofPhoto.startsWith("data:image/") ? `
-                    <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px; color:#047857; border-color:#A7F3D0; background:#ECFDF5;" onclick="openPodPhotoLightbox('${p.trackingNo}')" title="View captured Proof of Delivery photo evidence">📷 Evidence</button>
+                <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px;" onclick="quickLookup('${safeTrkAttr}', true)">Track</button>
+                <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px;" onclick="openUpdateStatusModal('${safeTrkAttr}')">Dispatch</button>
+                ${statusStr.includes("Delivered") && isSafePodDataUrl(p.proofPhoto) ? `
+                    <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px; color:#047857; border-color:#A7F3D0; background:#ECFDF5;" onclick="openPodPhotoLightbox('${safeTrkAttr}')" title="View captured Proof of Delivery photo evidence">📷 Evidence</button>
                 ` : ''}
-                ${p.status.includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId) ? `
-                    <button class="btn-table-track" style="margin-left:4px;" onclick="focusDriverLocationByParcel('${p.trackingNo}')" title="Locate courier live GPS on Fleet Radar">📍 Driver GPS</button>
+                ${statusStr.includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId) ? `
+                    <button class="btn-table-track" style="margin-left:4px;" onclick="focusDriverLocationByParcel('${safeTrkAttr}')" title="Locate courier live GPS on Fleet Radar">📍 Driver GPS</button>
                 ` : ''}
             </td>
         `;
@@ -2206,7 +2256,7 @@ function filterManifest(tab, btn) {
     if (sel) {
         if (tab === "ALL") sel.value = "ALL";
         else if (tab === "OUT") sel.value = "Out for Delivery";
-        else if (tab === "HUB") sel.value = "Arrived at Hub #04";
+        else if (tab === "HUB") sel.value = "ALL";
         else if (tab === "DELIVERED") sel.value = "Delivered";
         selectedStatusFilter = sel.value;
     } else {
@@ -2239,7 +2289,7 @@ function autoFillUserProfileInBookingForm() {
     const badgeEl = document.getElementById("senderProfileBadge");
 
     const senderName = session?.name || "Bossing Jeff";
-    const senderEmail = session?.email || "jeffrey.delacruz@ub.edu.ph";
+    const senderEmail = session?.email || "jeff@swiftlogistics.ph";
     const senderPhone = session?.phone || "0917-555-0199";
     const originHub = "Branch #04 Lipa Central Hub";
 
@@ -2249,7 +2299,7 @@ function autoFillUserProfileInBookingForm() {
     if (hubInput) hubInput.value = originHub;
 
     if (badgeEl) {
-        badgeEl.innerHTML = `🔒 Authenticated Session: <strong>${senderName}</strong> (${senderEmail}) &bull; ${originHub}`;
+        badgeEl.innerHTML = `🔒 Authenticated Session: <strong>${escapeHtml(senderName)}</strong> (${escapeHtml(senderEmail)}) &bull; ${escapeHtml(originHub)}`;
     }
 
     if (typeof showToast === "function") {
@@ -2536,6 +2586,7 @@ async function openUpdateStatusModal(trackingNo) {
         let targetStatus = found.status || "Waiting to be Assigned to Driver";
         if (targetStatus.includes("Waiting")) targetStatus = "Waiting to be Assigned to Driver";
         else if (targetStatus.includes("Out for Delivery")) targetStatus = "Out for Delivery";
+        else if (targetStatus.includes("Delivered")) targetStatus = "Delivered & Signed";
         document.getElementById("updateStatusSelect").value = targetStatus;
 
         // STEP 3: DYNAMICALLY POPULATE COURIER DRIVER SELECT DROPDOWN FROM FIRESTORE

@@ -390,7 +390,7 @@
                 <div class="no-print" style="margin-top: 14px; background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
                     <strong style="font-size: 12px; color: var(--text-title); display: block; margin-bottom: 4px;">
                         Thermal Printing Tips:
-                    </div>
+                    </strong>
                     <ul style="font-size: 11px; color: var(--text-muted); padding-left: 16px; margin: 0; line-height: 1.5;">
                         <li>Supports 100mm x 150mm standard courier waybill thermal rolls.</li>
                         <li>Customer contact number is automatically masked per RA 10173.</li>
@@ -410,7 +410,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    <script src="vendor/tripwire.js?v=2.4.0"></script>
+    <script src="vendor/tripwire.js?v=2.4.1"></script>
     <script src="firebase-config.js"></script>
     <!-- ====================================================================
          LEAFLET.JS V1.9.4 MAP ENGINE (OPEN-SOURCE CLIENT GIS RUNTIME)
@@ -419,7 +419,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.0"></script>
+    <script src="app.js?v=4.9.1"></script>
 
     <script>
         // ============================================================================
@@ -439,7 +439,7 @@
         // PURPOSE: Authenticates active dispatcher session, arms Tripwire security sentry,
         //          generates unique tracking code, and mounts Leaflet destination map.
         // ============================================================================
-        document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", async () => {
             // STEP 1: VERIFY EMPLOYEE SESSION (REDIRECT TO LOGIN IF NOT SIGNED IN)
             const session = (typeof getStaffSession === "function") ? getStaffSession() : null;
             if (!session) {
@@ -450,7 +450,14 @@
                 window.location.href = "driver.html";
                 return;
             }
+            if (typeof loadParcels === "function") {
+                try { await loadParcels(); } catch (_) {}
+            }
             autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : autoTrackingNo;
+            const trkInput = document.getElementById("inputTrackingNo");
+            if (trkInput) trkInput.value = autoTrackingNo;
+            const trkSticker = document.getElementById("stickerTracking");
+            if (trkSticker) trkSticker.innerText = autoTrackingNo;
 
             // STEP 2: DISPLAY ACTIVE DISPATCHER NAME ON TOP NAVIGATION BAR
             const opEl = document.getElementById("activeOperatorName");
@@ -484,38 +491,34 @@
         let geocodeDebounceTimer = null;    // DEBOUNCE TIMER TO PREVENT FLOODING NOMINATIM API
 
         // ============================================================================
-        // HIGH-PRECISION REVERSE-GEOCODING VIA OPENSTREETMAP JSONP
+        // HIGH-PRECISION REVERSE-GEOCODING VIA OPENSTREETMAP CORS FETCH
         // PURPOSE:  Converts GPS coordinates [lat, lng] into exact Batangas street names,
-        //           puroks, and barangays using Nominatim reverse geocoding.
+        //           puroks, and barangays using Nominatim reverse geocoding without script injection.
         // ============================================================================
-        function reverseGeocodeWithStreet(lat, lng, callback) {
-            // STEP 1: GENERATE UNIQUE JSONP CALLBACK FUNCTION NAME
-            const cbName = "_osm_rev_" + Math.floor(Math.random() * 1000000);
-            
-            // CANCEL AND REMOVE ANY PREVIOUS PENDING GEOCODE REQUESTS
-            if (activeGeocodeScript && activeGeocodeScript.parentNode) {
-                activeGeocodeScript.parentNode.removeChild(activeGeocodeScript);
+        let activeGeocodeController = null;
+        async function reverseGeocodeWithStreet(lat, lng, callback) {
+            if (activeGeocodeController) {
+                try { activeGeocodeController.abort(); } catch (_) {}
             }
+            const controller = new AbortController();
+            activeGeocodeController = controller;
+            const timer = setTimeout(() => controller.abort(), 3500);
 
-            // STEP 2: ESTABLISH 3.5-SECOND TIMEOUT FALLBACK FOR UNSTABLE CONNECTIONS
-            const timer = setTimeout(() => {
-                delete window[cbName];
-                if (script.parentNode) script.parentNode.removeChild(script);
-                callback(null);
-            }, 3500);
-
-            // STEP 3: DEFINE GLOBAL JSONP HANDLER FUNCTION
-            window[cbName] = function (data) {
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`;
+                const resp = await fetch(url, { signal: controller.signal });
                 clearTimeout(timer);
-                delete window[cbName];
-                if (script.parentNode) script.parentNode.removeChild(script);
-
+                if (!resp.ok) {
+                    callback(null);
+                    return;
+                }
+                const data = await resp.json();
                 if (!data || !data.address) {
                     callback(null);
                     return;
                 }
 
-                // STEP 4: PARSE STREET, PUROK, AND MUNICIPALITY ATTRIBUTES
+                // PARSE STREET, PUROK, AND MUNICIPALITY ATTRIBUTES
                 const addr = data.address;
                 const road = addr.road || addr.pedestrian || addr.street || addr.amenity || "";
                 const purok = addr.neighbourhood || addr.suburb || addr.quarter || addr.village || addr.city_district || "";
@@ -523,7 +526,6 @@
                 const state = addr.state || "Batangas";
                 const fullCity = city.includes("Batangas") ? city : `${city}, ${state}`;
 
-                // STEP 5: FORMAT READABLE PHILIPPINE ADDRESS STRING (STREET + PUROK / BARANGAY)
                 let streetPurok = "";
                 if (road && purok) {
                     streetPurok = `${road}, ${purok.startsWith("Brgy.") ? purok : (purok.toLowerCase().includes("purok") || purok.toLowerCase().includes("sitio") ? purok : "Brgy. " + purok)}`;
@@ -535,7 +537,6 @@
                     streetPurok = "Pinned Waypoint";
                 }
 
-                // STEP 6: RETURN RESOLVED GEOGRAPHIC DETAILS TO CALLER
                 callback({
                     road: road,
                     purok: purok,
@@ -543,14 +544,10 @@
                     streetPurok: streetPurok,
                     displayName: data.display_name
                 });
-            };
-
-            // STEP 7: INJECT DYNAMIC SCRIPT ELEMENT TO EXECUTE CROSS-ORIGIN JSONP REQUEST
-            const script = document.createElement("script");
-            script.src = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&json_callback=${cbName}`;
-            script.async = true;
-            activeGeocodeScript = script;
-            document.body.appendChild(script);
+            } catch (_) {
+                clearTimeout(timer);
+                callback(null);
+            }
         }
 
         // RESET MANUAL PIN OVERRIDES WHEN OPERATOR SELECTS A NEW CITY OR BARANGAY FROM DROPDOWN
@@ -656,8 +653,9 @@
                         }
 
                         // 1. UPDATE TOP ORANGE DESTINATION BAR WITH EXACT STREET & PUROK!
+                        const escGeo = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                         if (routeDestEl) {
-                            routeDestEl.innerHTML = `<span style="color: #0F172A; font-weight: 800;">${finalStreetPurok}, ${finalCity}</span> &bull; <span style="font-size: 11px; color: var(--courier-orange); font-family: monospace; font-weight: 700;">GPS: ${lat.toFixed(5)}° N, ${lng.toFixed(5)}° E</span>`;
+                            routeDestEl.innerHTML = `<span style="color: #0F172A; font-weight: 800;">${escGeo(finalStreetPurok)}, ${escGeo(finalCity)}</span> &bull; <span style="font-size: 11px; color: var(--courier-orange); font-family: monospace; font-weight: 700;">GPS: ${lat.toFixed(5)}° N, ${lng.toFixed(5)}° E</span>`;
                         }
 
                         // 2. UPDATE FORM INPUT BARANGAY WITH EXACT STREET / PUROK!
@@ -691,8 +689,8 @@
                         if (destMarker) {
                             destMarker.setPopupContent(`
                                 <div style="font-weight: 800; color: #2563EB; margin-bottom: 2px;">📍 Pinned Consignment Destination</div>
-                                <div style="font-size: 12px; font-weight: 700; color: #0F172A;">${finalStreetPurok}</div>
-                                <div style="font-size: 11px; color: #475569;">${finalCity}</div>
+                                <div style="font-size: 12px; font-weight: 700; color: #0F172A;">${escGeo(finalStreetPurok)}</div>
+                                <div style="font-size: 11px; color: #475569;">${escGeo(finalCity)}</div>
                                 <div style="font-size: 11px; color: var(--courier-orange); font-family: monospace; font-weight: 700; margin-top: 2px;">GPS: ${lat.toFixed(5)}° N, ${lng.toFixed(5)}° E</div>
                                 <div style="font-size: 10.5px; color: #059669; font-weight: 700; margin-top: 3px;">⚡ ${dist} km from UB Lipa Central Hub</div>
                             `).openPopup();
@@ -901,7 +899,8 @@
             document.getElementById("stickerCity").innerText = city;
             document.getElementById("stickerBarangay").innerText = barangay;
             document.getElementById("stickerApartment").innerText = apt;
-            document.getElementById("stickerLandmarks").innerHTML = "<strong>RIDER NOTE:</strong> " + landmarks;
+            const escSticker = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+            document.getElementById("stickerLandmarks").innerHTML = "<strong>RIDER NOTE:</strong> " + escSticker(landmarks);
             document.getElementById("stickerDesc").innerText = desc;
             document.getElementById("stickerCategory").innerText = "Category: " + category;
 
@@ -936,7 +935,7 @@
                     destMarker.setLatLng([coords.lat, coords.lng]);
                     destMarker.setPopupContent(`
                         <div style="font-weight: 800; color: #2563EB; margin-bottom: 2px;">📍 Consignment Destination</div>
-                        <div style="font-size: 11px; color: #334155;">${destText}</div>
+                        <div style="font-size: 11px; color: #334155;">${escSticker(destText)}</div>
                         <div style="font-size: 10px; color: #EA580C; font-weight: 700; margin-top: 2px;">⚡ ${dist} km from UB Lipa Hub</div>
                         <div style="font-size: 9.5px; color: #64748B; margin-top: 2px;">(💡 Drag pin or click map to fine-tune exact drop-off spot)</div>
                     `);

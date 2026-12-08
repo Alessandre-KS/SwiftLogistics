@@ -121,7 +121,11 @@ function switchState(mode, incidentData = null) {
     activeIncident = incidentData;
 
     if (mode === "before") {
-        // 1. CONFIGURE TOP HERO BANNER FOR NOMINAL STATUS
+        // 1. CONFIGURE TOP HERO BANNER & STATUS PILL FOR NOMINAL STATUS
+        const pillEl = document.getElementById("systemStatusPill");
+        const pillLabelEl = document.getElementById("systemStatusLabel");
+        if (pillEl) pillEl.className = "prod-status-badge badge-armed";
+        if (pillLabelEl) pillLabelEl.innerText = "MONITORING ACTIVE — ZERO ANOMALIES";
         if (heroBanner) heroBanner.className = "hero-alert-banner hero-safe-banner";
         if (heroTitle) heroTitle.innerText = "System Baseline: Normal Operations";
         if (heroDesc) heroDesc.innerText = "All client queries are within designated velocity thresholds (max 30 req / 5s). Layer-7 sentry inspection and Cloud Firestore default-deny enforcement active.";
@@ -235,13 +239,18 @@ function switchState(mode, incidentData = null) {
         };
 
         buildDynamicVictims(inc);
+        renderVictimsTable();
 
-        // 1. CONFIGURE TOP HERO BANNER FOR ACTIVE BREACH CONTAINMENT
+        // 1. CONFIGURE TOP HERO BANNER & STATUS PILL FOR ACTIVE BREACH CONTAINMENT
+        const pillEl = document.getElementById("systemStatusPill");
+        const pillLabelEl = document.getElementById("systemStatusLabel");
+        if (pillEl) pillEl.className = "prod-status-badge badge-alert";
+        if (pillLabelEl) pillLabelEl.innerText = "BREACH CONTAINED — QUARANTINE ACTIVE";
         if (heroBanner) heroBanner.className = "hero-alert-banner hero-breach-banner";
         if (heroTitle) heroTitle.innerText = "Incident Contained: Automated Token Quarantine";
         if (heroDesc) heroDesc.innerHTML = `
-            Automated Layer-7 containment severed compromised session for <strong>${inc.staffName}</strong> in <strong>${inc.containmentTimeMs}ms</strong>. 
-            Exfiltration halted after ${inc.recordsExposed} records. <strong>${inc.recordsProtected} records (${inc.percentSafe}) preserved intact.</strong>
+            Automated Layer-7 containment severed compromised session for <strong>${escapeHtml(inc.staffName)}</strong> in <strong>${escapeHtml(inc.containmentTimeMs)}ms</strong>. 
+            Exfiltration halted after ${escapeHtml(inc.recordsExposed)} records. <strong>${escapeHtml(inc.recordsProtected)} records (${escapeHtml(inc.percentSafe)}) preserved intact.</strong>
         `;
 
         // 2. METRIC 1: DATABASE PRESERVATION RATE
@@ -275,7 +284,7 @@ function switchState(mode, incidentData = null) {
                         <span class="action-step-num">1</span>
                         <div>
                             <strong>Credential Quarantine Active</strong>
-                            <p>Session token for ${inc.staffName} (${inc.staffId}) revoked across Cloud infrastructure in ${inc.containmentTimeMs}ms.</p>
+                            <p>Session token for ${escapeHtml(inc.staffName)} (${escapeHtml(inc.staffId)}) revoked across Cloud infrastructure in ${escapeHtml(inc.containmentTimeMs)}ms.</p>
                         </div>
                     </div>
                     <button class="btn btn-sm btn-outline" id="btnQuarantine" onclick="handleQuarantine()">
@@ -288,11 +297,11 @@ function switchState(mode, incidentData = null) {
                         <span class="action-step-num">2</span>
                         <div>
                             <strong>RA 10173 Section 20 Compliance</strong>
-                            <p>Regulatory notification required for the ${inc.recordsExposed} data subjects touched prior to session revocation.</p>
+                            <p>Regulatory notification required for the ${escapeHtml(inc.recordsExposed)} data subjects touched prior to session revocation.</p>
                         </div>
                     </div>
                     <button class="btn btn-sm btn-primary" id="btnSendSms" onclick="openModal('smsModal')">
-                        Review & Broadcast SMS (${inc.recordsExposed})
+                        Review & Broadcast SMS (${escapeHtml(inc.recordsExposed)})
                     </button>
                 </div>
 
@@ -329,18 +338,18 @@ function switchState(mode, incidentData = null) {
             logList.innerHTML = `
                 <div class="log-entry">
                     <span class="log-tag tag-danger">CRIT</span>
-                    <span class="log-time">${inc.timestamp}</span>
-                    <span class="log-msg">Velocity threshold exceeded: ${inc.recordsExposed} queries in 3.1s on ${inc.staffId}.</span>
+                    <span class="log-time">${escapeHtml(inc.timestamp)}</span>
+                    <span class="log-msg">Velocity threshold exceeded: ${escapeHtml(inc.recordsExposed)} queries in 3.1s on ${escapeHtml(inc.staffId)}.</span>
                 </div>
                 <div class="log-entry">
                     <span class="log-tag tag-primary">KILL</span>
-                    <span class="log-time">${inc.timestamp}</span>
-                    <span class="log-msg">Automated token revocation executed in ${inc.containmentTimeMs}ms. isNotQuarantined() evaluated FALSE in Firestore rules.</span>
+                    <span class="log-time">${escapeHtml(inc.timestamp)}</span>
+                    <span class="log-msg">Automated token revocation executed in ${escapeHtml(inc.containmentTimeMs)}ms. isNotQuarantined() evaluated FALSE in Firestore rules.</span>
                 </div>
                 <div class="log-entry">
                     <span class="log-tag tag-info">NOTIF</span>
-                    <span class="log-time">${inc.timestamp}</span>
-                    <span class="log-msg">Emergency notification dispatched to administrator mobile (${protectionSettings.alertPhone}).</span>
+                    <span class="log-time">${escapeHtml(inc.timestamp)}</span>
+                    <span class="log-msg">Emergency notification dispatched to administrator mobile (${escapeHtml(protectionSettings.alertPhone)}).</span>
                 </div>
             `;
         }
@@ -415,20 +424,20 @@ function renderVictimsTable() {
     if (counter) counter.innerText = `${victimsList.length} Records`;
     if (!tbody) return;
 
-    tbody.innerHTML = victimsList.map(v => {
+    tbody.innerHTML = victimsList.map((v, idx) => {
         const statusBadge = v.isCanary
             ? `<span class="status-pill status-pill-success">Decoy Canary</span>`
-            : (v.smsStatus.includes("Dispatched") 
+            : ((v.smsStatus || "").includes("Dispatched")
                 ? `<span class="status-pill status-pill-success">SMS Broadcasted</span>`
                 : `<span class="status-pill status-pill-danger">Notification Pending</span>`);
 
         return `
             <tr>
-                <td class="font-mono font-bold">${v.id}</td>
-                <td><strong>${v.name}</strong></td>
-                <td class="font-mono text-muted">${v.phone}</td>
-                <td class="text-muted" style="font-size: 11.5px;">${v.city}</td>
-                <td style="font-size: 11px; color: var(--text-muted);">${v.exposed}</td>
+                <td class="text-muted font-mono">${idx + 1}</td>
+                <td class="font-mono font-bold">${escapeHtml(v.id)}</td>
+                <td><strong>${escapeHtml(v.name)}</strong><div class="text-muted" style="font-size: 11px;">${escapeHtml(v.city)}</div></td>
+                <td class="font-mono text-muted">${escapeHtml(v.phone)}</td>
+                <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(v.exposed)}</td>
                 <td>${statusBadge}</td>
             </tr>
         `;
@@ -481,6 +490,7 @@ function renderStaffTable() {
     if (!staffTableBody) return;
 
     staffTableBody.innerHTML = staffList.map(staff => {
+        const safeIdJs = escapeJsAttr(staff.id);
         const initials = (staff.name || "ST").split(" ").map(n => n[0]).join("");
         const statusBadge = staff.active 
             ? `<span class="status-pill status-pill-success">Active</span>` 
@@ -491,37 +501,37 @@ function renderStaffTable() {
             actionBtn = `<span class="text-muted" style="font-size:12px;">Administrator</span>`;
         } else {
             const quarantineBtn = staff.active 
-                ? `<button class="btn btn-sm btn-outline text-danger" onclick="openAdminConfirmModal('quarantine', '${staff.id}')">Quarantine</button>` 
-                : `<button class="btn btn-sm btn-primary" onclick="toggleStaffAccount('${staff.id}')">Restore</button>`;
-            const deleteBtn = `<button class="btn btn-sm btn-outline text-danger" style="margin-left: 6px; border-color: #FECACA; background: #FEF2F2;" onclick="openAdminConfirmModal('delete', '${staff.id}')" title="Permanently delete staff account">Delete</button>`;
+                ? `<button class="btn btn-sm btn-outline text-danger" onclick="openAdminConfirmModal('quarantine', '${safeIdJs}')">Quarantine</button>` 
+                : `<button class="btn btn-sm btn-primary" onclick="toggleStaffAccount('${safeIdJs}')">Restore</button>`;
+            const deleteBtn = `<button class="btn btn-sm btn-outline text-danger" style="margin-left: 6px; border-color: #FECACA; background: #FEF2F2;" onclick="openAdminConfirmModal('delete', '${safeIdJs}')" title="Permanently delete staff account">Delete</button>`;
             actionBtn = `<div style="display: flex; align-items: center; gap: 4px;">${quarantineBtn}${deleteBtn}</div>`;
         }
 
         const velocityBadge = staff.isFlagged && !staff.active
-            ? `<span class="text-danger font-mono font-bold">${staff.velocity}</span>`
-            : `<span class="text-muted font-mono">${staff.velocity}</span>`;
+            ? `<span class="text-danger font-mono font-bold">${escapeHtml(staff.velocity)}</span>`
+            : `<span class="text-muted font-mono">${escapeHtml(staff.velocity)}</span>`;
 
         return `
             <tr>
                 <td>
                     <div class="staff-avatar-cell">
-                        <div class="staff-avatar-circle">${initials}</div>
+                        <div class="staff-avatar-circle">${escapeHtml(initials)}</div>
                         <div>
-                            <strong>${staff.name}</strong><br>
-                            <span class="text-muted font-mono" style="font-size: 11px;">${staff.email}</span>
+                            <strong>${escapeHtml(staff.name)}</strong><br>
+                            <span class="text-muted font-mono" style="font-size: 11px;">${escapeHtml(staff.email)}</span>
                         </div>
                     </div>
                 </td>
                 <td>
-                    <span>${staff.role}</span>
-                    ${staff.vehicleType ? `<div style="margin-top:3px;"><span style="font-size:10.5px; font-weight:700; color:#EA580C; background:#FFF7ED; border:1px solid #FFEDD5; padding:2px 7px; border-radius:12px; display:inline-flex; align-items:center; gap:3px;">${getVehicleEmoji(staff.vehicleType)} ${staff.vehicleType}</span></div>` : ''}
+                    <span>${escapeHtml(staff.role)}</span>
+                    ${staff.vehicleType ? `<div style="margin-top:3px;"><span style="font-size:10.5px; font-weight:700; color:#EA580C; background:#FFF7ED; border:1px solid #FFEDD5; padding:2px 7px; border-radius:12px; display:inline-flex; align-items:center; gap:3px;">${getVehicleEmoji(staff.vehicleType)} ${escapeHtml(staff.vehicleType)}</span></div>` : ''}
                 </td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 6px;">
                         <span style="font-size: 11px; font-weight: 700; color: #10B981; background: rgba(16, 185, 129, 0.12); padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.3); font-family: var(--font-mono);">
                             TOTP RFC 6238
                         </span>
-                        <button class="btn btn-sm btn-outline" style="padding: 2px 7px; font-size: 11px;" onclick="viewEmployeeQrModal('${staff.id}')" title="View Google Authenticator 2FA QR Code">
+                        <button class="btn btn-sm btn-outline" style="padding: 2px 7px; font-size: 11px;" onclick="viewEmployeeQrModal('${safeIdJs}')" title="View Google Authenticator 2FA QR Code">
                             📱 QR Code
                         </button>
                     </div>
@@ -626,7 +636,7 @@ function renderQuarantinedSelector() {
                     <span class="quarantined-account-name">${escapeHtml(acc.name)}</span>
                     <span class="quarantined-account-meta">${escapeHtml(sub)} &bull; ${escapeHtml(acc.reason)}</span>
                 </div>
-                <button type="button" class="btn btn-sm btn-primary" onclick="toggleStaffAccount('${escapeHtml(acc.id)}')">
+                <button type="button" class="btn btn-sm btn-primary" onclick="toggleStaffAccount('${escapeJsAttr(acc.id)}')">
                     ✓ Re-activate
                 </button>
             </div>
@@ -722,6 +732,13 @@ async function executeRestoreAccountWithAudit(staffId, fullReason) {
             const tripRef = db.collection("system_status").doc("tripwire");
             if (remaining.length > 0) {
                 const next = remaining[0];
+                const deletedMap = {};
+                if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
+                    deletedMap[staffId] = firebase.firestore.FieldValue.delete();
+                    if (targetId !== staffId) {
+                        deletedMap[targetId] = firebase.firestore.FieldValue.delete();
+                    }
+                }
                 const nextPatch = {
                     isQuarantined: true,
                     status: "quarantined",
@@ -730,11 +747,8 @@ async function executeRestoreAccountWithAudit(staffId, fullReason) {
                     staffEmail: next.email || "",
                     timestamp: new Date().toISOString()
                 };
-                if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
-                    nextPatch[`quarantinedAccounts.${staffId}`] = firebase.firestore.FieldValue.delete();
-                    if (targetId !== staffId) {
-                        nextPatch[`quarantinedAccounts.${targetId}`] = firebase.firestore.FieldValue.delete();
-                    }
+                if (Object.keys(deletedMap).length > 0) {
+                    nextPatch.quarantinedAccounts = deletedMap;
                 }
                 await tripRef.set(nextPatch, { merge: true });
             } else {
@@ -888,16 +902,13 @@ function stopAdminTotpHintTicker() {
     }
 }
 
-function startAdminTotpHintTicker(elId, allowSetupFallback = false) {
+function startAdminTotpHintTicker(elId) {
     stopAdminTotpHintTicker();
     const render = () => {
         const el = document.getElementById(elId);
         if (!el) return;
         const sec = (typeof TOTP !== "undefined" && TOTP.getRemainingSeconds) ? TOTP.getRemainingSeconds() : 30;
-        const extra = allowSetupFallback
-            ? " (First-time Admin setup: TOTP or initial passkey accepted for Bossing Jeff only)"
-            : "";
-        el.innerHTML = `Step-Up MFA: Enter 6-digit code from <strong>Bossing Jeff's Authenticator</strong> (refreshes in <strong>${sec}s</strong>)${extra}.`;
+        el.innerHTML = `Step-Up MFA: Enter 6-digit code from <strong>Bossing Jeff's Authenticator</strong> (refreshes in <strong>${sec}s</strong>).`;
     };
     render();
     adminTotpHintTicker = setInterval(render, 1000);
@@ -915,7 +926,6 @@ function viewEmployeeQrModal(staffId) {
     if (!staff) return;
 
     pendingQrStaffId = staff.id;
-    const isAdminSelfBootstrap = staff.id === "usr_jeff" || (staff.email || "").toLowerCase() === "jeff@swiftlogistics.ph";
 
     const avatarEl = document.getElementById("qrTargetAvatar");
     const nameEl = document.getElementById("qrTargetName");
@@ -931,22 +941,18 @@ function viewEmployeeQrModal(staffId) {
     if (roleEl) roleEl.innerText = staff.role + (staff.vehicleType ? ` (${staff.vehicleType})` : "");
 
     if (noticeEl) {
-        noticeEl.innerHTML = isAdminSelfBootstrap
-            ? `<strong>🛡️ Admin Authenticator Onboarding:</strong><br>Enter Bossing Jeff's live 6-digit TOTP code—or initial setup passkey on first device enrollment—to display the Administrator QR code.`
-            : `<strong>🛡️ High-Security Step-Up MFA:</strong><br>Viewing this employee's Google Authenticator 2FA QR code and Base32 seed exposes login secrets. Enter Bossing Jeff's live 6-digit Authenticator code to unlock.`;
+        noticeEl.innerHTML = `<strong>🛡️ High-Security Step-Up MFA:</strong><br>Viewing any Google Authenticator 2FA QR code or Base32 seed exposes login secrets. Enter Bossing Jeff's live 6-digit Authenticator code to unlock.`;
     }
     if (labelEl) {
-        labelEl.innerText = isAdminSelfBootstrap
-            ? "Bossing Jeff 6-Digit TOTP Code (or Initial Setup Passkey) *"
-            : "Bossing Jeff 6-Digit TOTP Code (RFC 6238) *";
+        labelEl.innerText = "Bossing Jeff 6-Digit TOTP Code (RFC 6238) *";
     }
 
     if (passInput) {
         passInput.value = "";
-        passInput.type = isAdminSelfBootstrap ? "password" : "text";
-        passInput.maxLength = isAdminSelfBootstrap ? 32 : 6;
-        passInput.placeholder = isAdminSelfBootstrap ? "Enter 6-digit TOTP (or initial passkey)..." : "Enter 6-digit TOTP code...";
-        passInput.style.letterSpacing = isAdminSelfBootstrap ? "1px" : "3px";
+        passInput.type = "text";
+        passInput.maxLength = 6;
+        passInput.placeholder = "Enter 6-digit TOTP code...";
+        passInput.style.letterSpacing = "3px";
         passInput.style.borderColor = "rgba(2, 132, 199, 0.5)";
     }
     if (errBanner) {
@@ -954,7 +960,7 @@ function viewEmployeeQrModal(staffId) {
         errBanner.innerText = "";
     }
 
-    startAdminTotpHintTicker("qrPasskeyHint", isAdminSelfBootstrap);
+    startAdminTotpHintTicker("qrPasskeyHint");
     openModal("qrPasskeyModal");
     setTimeout(() => {
         if (passInput) passInput.focus();
@@ -977,13 +983,7 @@ async function handleVerifyQrPasskey(e) {
     const errBanner = document.getElementById("qrPasskeyErrorBanner");
     const entered = (passInput ? passInput.value : "").trim();
 
-    const targetStaff = staffList.find(s => s.id === pendingQrStaffId) || (pendingQrStaffId === "usr_jeff" ? DEFAULT_ADMIN_STAFF : null);
-    const isAdminQrTarget = pendingQrStaffId === "usr_jeff" || (targetStaff && (targetStaff.email || "").toLowerCase() === "jeff@swiftlogistics.ph");
-
-    let isAuthorized = await verifyAdminStepUpTotp(entered);
-    if (!isAuthorized && isAdminQrTarget && entered === "password123") {
-        isAuthorized = true;
-    }
+    const isAuthorized = await verifyAdminStepUpTotp(entered);
 
     if (!isAuthorized) {
         if (errBanner) {
@@ -1362,9 +1362,10 @@ function initRealtimeSync() {
     if (typeof window !== "undefined") {
         window.addEventListener("storage", (e) => {
             if (e.key === "tripwire_quarantine_sync") {
-                if (e.newValue === "quarantined" && currentState !== "after") {
+                const val = String(e.newValue || "");
+                if (val.startsWith("quarantined") && currentState !== "after") {
                     switchState("after");
-                } else if (e.newValue === "active" && currentState === "after") {
+                } else if (val.startsWith("active") && currentState === "after") {
                     switchState("before");
                 }
             }
@@ -1576,19 +1577,20 @@ function renderPendingRegistrationsTable() {
     }
 
     tbody.innerHTML = pendingRegistrationsList.map(reg => {
+        const safeRegIdJs = escapeJsAttr(reg.id);
         const timeStr = reg.requestedAt ? new Date(reg.requestedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now";
         return `
             <tr>
                 <td>
-                    <strong style="color: var(--text-title);">${reg.name}</strong><br>
-                    <span class="text-muted font-mono" style="font-size: 11px;">${reg.email}</span>
+                    <strong style="color: var(--text-title);">${escapeHtml(reg.name)}</strong><br>
+                    <span class="text-muted font-mono" style="font-size: 11px;">${escapeHtml(reg.email)}</span>
                 </td>
                 <td>
-                    <span>${reg.role}</span>
-                    ${reg.vehicleType ? `<div style="margin-top:3px;"><span style="font-size:10.5px; font-weight:700; color:#EA580C; background:#FFF7ED; border:1px solid #FFEDD5; padding:2px 7px; border-radius:12px; display:inline-flex; align-items:center; gap:3px;">${getVehicleEmoji(reg.vehicleType)} ${reg.vehicleType}</span></div>` : ''}
+                    <span>${escapeHtml(reg.role)}</span>
+                    ${reg.vehicleType ? `<div style="margin-top:3px;"><span style="font-size:10.5px; font-weight:700; color:#EA580C; background:#FFF7ED; border:1px solid #FFEDD5; padding:2px 7px; border-radius:12px; display:inline-flex; align-items:center; gap:3px;">${getVehicleEmoji(reg.vehicleType)} ${escapeHtml(reg.vehicleType)}</span></div>` : ''}
                 </td>
-                <td class="font-mono text-muted">${reg.phone || "0917-***-0000"}</td>
-                <td class="text-muted font-mono" style="font-size: 11px;">${timeStr}</td>
+                <td class="font-mono text-muted">${escapeHtml(reg.phone || "0917-***-0000")}</td>
+                <td class="text-muted font-mono" style="font-size: 11px;">${escapeHtml(timeStr)}</td>
                 <td>
                     <span class="status-pill status-pill-pending">
                         Awaiting Bossing Jeff
@@ -1596,10 +1598,10 @@ function renderPendingRegistrationsTable() {
                 </td>
                 <td>
                     <div style="display: flex; gap: 6px;">
-                        <button class="btn btn-sm btn-primary" onclick="handleApproveRegistration('${reg.id}')">
+                        <button class="btn btn-sm btn-primary" onclick="handleApproveRegistration('${safeRegIdJs}')">
                             Verify & Approve
                         </button>
-                        <button class="btn btn-sm btn-outline text-danger" onclick="handleRejectRegistration('${reg.id}')">
+                        <button class="btn btn-sm btn-outline text-danger" onclick="handleRejectRegistration('${safeRegIdJs}')">
                             Reject
                         </button>
                     </div>
@@ -1716,13 +1718,25 @@ async function handleRejectRegistration(regId) {
 
 // HTML ESCAPING UTILITY TO PREVENT CROSS-SITE SCRIPTING (XSS)
 function escapeHtml(text) {
-    if (!text) return "";
+    if (text == null) return "";
     return String(text)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+}
+
+// SAFE JS STRING ESCAPER FOR SINGLE-QUOTED INLINE EVENT HANDLER ATTRIBUTES
+function escapeJsAttr(text) {
+    if (text == null) return "";
+    return escapeHtml(
+        String(text)
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, "")
+            .replace(/\n/g, "")
+    );
 }
 
 // APPEND ADMINISTRATIVE ACTION TO IMMUTABLE SECURITY TELEMETRY LOG
@@ -1736,8 +1750,8 @@ function logSecurityEvent(action, staffName, staffId, reason) {
     entry.className = "log-entry";
     entry.innerHTML = `
         ${tag}
-        <span class="log-time">${time}</span>
-        <span class="log-msg"><strong>[ADMIN ${action}]</strong> ${staffName} (${staffId}) authorized by Bossing Jeff. Reason: ${escapeHtml(reason)}</span>
+        <span class="log-time">${escapeHtml(time)}</span>
+        <span class="log-msg"><strong>[ADMIN ${escapeHtml(action)}]</strong> ${escapeHtml(staffName)} (${escapeHtml(staffId)}) authorized by Bossing Jeff. Reason: ${escapeHtml(reason)}</span>
     `;
     logList.prepend(entry);
 }
@@ -1915,7 +1929,7 @@ function openAdminConfirmModal(actionType, staffId) {
         }
     }
 
-    startAdminTotpHintTicker("adminActionTotpHint", false);
+    startAdminTotpHintTicker("adminActionTotpHint");
     openModal("adminActionConfirmModal");
     setTimeout(() => {
         if (catSelect) catSelect.focus();
@@ -2120,7 +2134,19 @@ async function executeDeleteWithAudit(staffId, staff, fullReason, category) {
         renderPendingRegistrationsTable();
     } catch (e) {}
 
-    // 4. PURGE FROM CLOUD FIRESTORE /staff/{staffId} AND MATCHING /registrations
+    // 3B. CLEAN UP ANY STALE QUARANTINE ENTRY FOR THE DELETED ACCOUNT
+    let wasQuarantinedDeleted = false;
+    Object.keys(quarantinedAccountsMap || {}).forEach(k => {
+        const entry = quarantinedAccountsMap[k];
+        const eEmail = (entry && entry.email ? entry.email : "").trim().toLowerCase();
+        if (k === staffId || (staffEmail && eEmail === staffEmail)) {
+            delete quarantinedAccountsMap[k];
+            wasQuarantinedDeleted = true;
+        }
+    });
+    const remainingAfterDelete = getAllQuarantinedAccounts();
+
+    // 4. PURGE FROM CLOUD FIRESTORE /staff/{staffId}, /registrations & QUARANTINE MAP
     if (db) {
         try {
             await db.collection("staff").doc(staffId).delete();
@@ -2128,10 +2154,40 @@ async function executeDeleteWithAudit(staffId, staff, fullReason, category) {
 
             if (staffEmail) {
                 const regSnap = await db.collection("registrations").where("email", "==", staffEmail).get();
-                regSnap.forEach(async (doc) => {
+                await Promise.all(regSnap.docs.map(async (doc) => {
                     await db.collection("registrations").doc(doc.id).delete();
                     console.log("[TripwireJS] Purged registration record /registrations/" + doc.id);
-                });
+                }));
+            }
+
+            if (wasQuarantinedDeleted) {
+                const tripRef = db.collection("system_status").doc("tripwire");
+                if (remainingAfterDelete.length > 0) {
+                    const next = remainingAfterDelete[0];
+                    const delMap = {};
+                    if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
+                        delMap[staffId] = firebase.firestore.FieldValue.delete();
+                    }
+                    const nextPatch = {
+                        isQuarantined: true,
+                        status: "quarantined",
+                        targetStaff: next.id,
+                        staffName: next.name,
+                        staffEmail: next.email || "",
+                        timestamp: new Date().toISOString()
+                    };
+                    if (Object.keys(delMap).length > 0) {
+                        nextPatch.quarantinedAccounts = delMap;
+                    }
+                    await tripRef.set(nextPatch, { merge: true });
+                } else {
+                    await tripRef.set({
+                        isQuarantined: false,
+                        status: "active",
+                        quarantinedAccounts: {},
+                        timestamp: new Date().toISOString()
+                    }, { merge: true });
+                }
             }
         } catch (err) {
             console.warn("Firestore staff deletion notice:", err.message);
@@ -2140,6 +2196,13 @@ async function executeDeleteWithAudit(staffId, staff, fullReason, category) {
 
     logSecurityEvent("DELETION", staffName, staffId, fullReason);
     showToast(`Account for ${staffName} permanently deleted. Reason: ${category}`);
+    if (wasQuarantinedDeleted) {
+        if (remainingAfterDelete.length > 0) {
+            switchState("after", buildIncidentFromEntry(remainingAfterDelete[0].entry || remainingAfterDelete[0]));
+        } else if (currentState === "after") {
+            switchState("before");
+        }
+    }
     renderStaffTable();
 }
 
@@ -2149,6 +2212,9 @@ async function executeDeleteWithAudit(staffId, staff, fullReason, category) {
 
 // OPEN A MODAL WINDOW BY ELEMENT ID
 function openModal(modalId) {
+    if (modalId === "victimListModal") {
+        renderVictimsTable();
+    }
     const m = document.getElementById(modalId);
     if (m) m.classList.remove("hidden");
 }

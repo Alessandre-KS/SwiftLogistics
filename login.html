@@ -277,7 +277,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=1.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=4.9.0"></script>
+    <script src="app.js?v=4.9.1"></script>
 
     <script>
         // ============================================================================
@@ -375,6 +375,9 @@
         // PURPOSE:  Clears OTP timer and resets form inputs back to Step 1.
         // ============================================================================
         function cancelStep2() {
+            if (isFirebaseOnline && auth && auth.currentUser) {
+                auth.signOut().catch(() => {});
+            }
             if (totpInterval) clearInterval(totpInterval);                              // STOP 1-SECOND REPEATING TICKER
             document.getElementById("step2TotpBlock").style.display = "none";          // HIDE TOTP CHALLENGE BLOCK
             document.getElementById("step1CredentialsBlock").style.display = "block";   // RESTORE PRIMARY LOGIN BLOCK
@@ -582,7 +585,9 @@
             }
         }
 
+        let isVerifyingOtp = false;
         async function handleTotpVerification() {
+            if (isVerifyingOtp) return;
             // STEP 0: CHECK IF ACTIVE LOCKOUT PREVENTS VERIFICATION
             if (checkOtpLockoutState()) {
                 showAlert("Security Lockout active: Please wait for the lockout countdown to expire before retrying.");
@@ -596,60 +601,65 @@
                 return;
             }
 
+            isVerifyingOtp = true;
             // STEP 2: UPDATE BUTTON STATE TO INDICATE SIGNATURE VERIFICATION
             const btn = document.getElementById("btnVerifyTotp");
             btn.disabled = true;
             btn.innerText = "Verifying RFC 6238 Signature...";
 
-            // STEP 3: CRYPTOGRAPHIC VERIFICATION (ALLOWS +/- 1 TIMESTEP WINDOW TOLERANCE)
-            const isValid = await TOTP.verifyCode(activeSecret, enteredCode);
+            try {
+                // STEP 3: CRYPTOGRAPHIC VERIFICATION (ALLOWS +/- 1 TIMESTEP WINDOW TOLERANCE)
+                const isValid = await TOTP.verifyCode(activeSecret, enteredCode);
 
-            // STEP 4: EVALUATE CRYPTOGRAPHIC RESULT
-            if (isValid) {
-                // AUTHENTICATION PASSED -> CLEAR ATTEMPTS COUNTERS
-                localStorage.removeItem("swift_otp_failed_attempts");
-                localStorage.removeItem("swift_otp_lockout_until");
+                // STEP 4: EVALUATE CRYPTOGRAPHIC RESULT
+                if (isValid) {
+                    // AUTHENTICATION PASSED -> CLEAR ATTEMPTS COUNTERS
+                    localStorage.removeItem("swift_otp_failed_attempts");
+                    localStorage.removeItem("swift_otp_lockout_until");
 
-                btn.style.background = "#059669";
-                btn.innerText = "✓ TOTP Verified! Launching Terminal...";
-                
-                // STEP 5: RECORD ACTIVE AUTHENTICATED SESSION IN LOCAL STORAGE
-                if (pendingUser) {
-                    pendingUser.mfaVerified = true;
-                    pendingUser.mfaMethod = "TOTP_RFC6238";
-                    pendingUser.mfaVerifiedAt = new Date().toISOString();
-                    localStorage.setItem("swift_session_user", JSON.stringify(pendingUser));
-                }
+                    btn.style.background = "#059669";
+                    btn.innerText = "✓ TOTP Verified! Launching Terminal...";
+                    
+                    // STEP 5: RECORD ACTIVE AUTHENTICATED SESSION IN LOCAL STORAGE
+                    if (pendingUser) {
+                        pendingUser.mfaVerified = true;
+                        pendingUser.mfaMethod = "TOTP_RFC6238";
+                        pendingUser.mfaVerifiedAt = new Date().toISOString();
+                        localStorage.setItem("swift_session_user", JSON.stringify(pendingUser));
+                    }
 
-                // STEP 6: ROLE-BASED AUTOMATIC REDIRECT
-                setTimeout(() => {
-                    const isDriver = pendingUser && pendingUser.role && (
-                        pendingUser.role.toLowerCase().includes("driver") || 
-                        pendingUser.role.toLowerCase().includes("rider")
-                    );
-                    window.location.href = isDriver ? "driver.html" : "index.html";
-                }, 400);
-            } else {
-                // AUTHENTICATION FAILED -> INCREMENT PERSISTENT RATE LIMIT COUNTER
-                let currentAttempts = parseInt(localStorage.getItem("swift_otp_failed_attempts") || "0", 10) + 1;
-                localStorage.setItem("swift_otp_failed_attempts", currentAttempts);
-                
-                btn.disabled = false;
-                btn.innerText = "Verify & Launch Terminal";
-                
-                // CLEAR BOXES
-                clearOtpBoxes();
-
-                // EVALUATE LOCKOUT THRESHOLD (MAX 3 ATTEMPTS)
-                if (currentAttempts >= 3) {
-                    const lockoutExpiry = Date.now() + 30000; // 30-SECOND LOCKOUT
-                    localStorage.setItem("swift_otp_lockout_until", lockoutExpiry);
-                    checkOtpLockoutState();
-                    showAlert("Security Warning: 3 invalid TOTP attempts detected. Terminal locked for 30 seconds.");
+                    // STEP 6: ROLE-BASED AUTOMATIC REDIRECT
+                    setTimeout(() => {
+                        const isDriver = pendingUser && pendingUser.role && (
+                            pendingUser.role.toLowerCase().includes("driver") || 
+                            pendingUser.role.toLowerCase().includes("rider")
+                        );
+                        window.location.href = isDriver ? "driver.html" : "index.html";
+                    }, 400);
                 } else {
-                    const remaining = 3 - currentAttempts;
-                    showAlert(`Invalid 6-digit TOTP code (Attempt ${currentAttempts}/3). ${remaining} attempt(s) remaining before temporary lockout.`);
+                    // AUTHENTICATION FAILED -> INCREMENT PERSISTENT RATE LIMIT COUNTER
+                    let currentAttempts = parseInt(localStorage.getItem("swift_otp_failed_attempts") || "0", 10) + 1;
+                    localStorage.setItem("swift_otp_failed_attempts", currentAttempts);
+                    
+                    btn.disabled = false;
+                    btn.innerText = "Verify & Launch Terminal";
+                    
+                    // CLEAR BOXES
+                    clearOtpBoxes();
+
+                    // EVALUATE LOCKOUT THRESHOLD (MAX 3 ATTEMPTS)
+                    if (currentAttempts >= 3) {
+                        const lockoutExpiry = Date.now() + 30000; // 30-SECOND LOCKOUT
+                        localStorage.setItem("swift_otp_lockout_until", lockoutExpiry);
+                        checkOtpLockoutState();
+                        showAlert("Security Warning: 3 invalid TOTP attempts detected. Terminal locked for 30 seconds.");
+                    } else {
+                        const remaining = 3 - currentAttempts;
+                        showAlert(`Invalid 6-digit TOTP code (Attempt ${currentAttempts}/3). ${remaining} attempt(s) remaining before temporary lockout.`);
+                    }
                 }
+            } finally {
+                isVerifyingOtp = false;
             }
         }
 
@@ -783,6 +793,9 @@
                     pendingUser = res.user;
                     initiateStep2Totp(pendingUser);
                 } else {
+                    if (auth && auth.currentUser) {
+                        auth.signOut().catch(() => {});
+                    }
                     showAlert((res && res.message) || `Google account (${email}) is not yet registered in Terminal 04 directory. Click "Register Staff" to apply for courier/dispatcher access.`);
                 }
             } catch (err) {
@@ -830,11 +843,15 @@
             }
         }
 
-        // DISPLAY ERROR ALERT IN REGISTRATION FORM
+        // DISPLAY ERROR ALERT IN REGISTRATION FORM (XSS-SAFE)
         function showRegError(msg) {
             const errBox = document.getElementById("regErrorAlert");
             if (errBox) {
-                errBox.innerHTML = `<strong>Registration Blocked:</strong> ${msg}`;
+                errBox.textContent = "";
+                const strong = document.createElement("strong");
+                strong.textContent = "Registration Blocked: ";
+                errBox.appendChild(strong);
+                errBox.appendChild(document.createTextNode(String(msg || "Unable to complete registration.")));
                 errBox.style.display = "block";
             }
             const btn = document.getElementById("btnSubmitReg");

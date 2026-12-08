@@ -551,7 +551,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    <script src="vendor/tripwire.js?v=2.4.0"></script>
+    <script src="vendor/tripwire.js?v=2.4.1"></script>
     <script src="firebase-config.js"></script>
     <!-- ====================================================================
          LEAFLET.JS V1.9.4 MAP ENGINE (OPEN-SOURCE CLIENT GIS RUNTIME)
@@ -560,7 +560,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.0"></script>
+    <script src="app.js?v=4.9.1"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -614,17 +614,17 @@
                 vehicleEl.innerText = `${emoji} ${vType}`;
             }
 
-            // Detect if logged-in user has management / dispatcher privileges or explicit monitor mode
+            // Only verified management/dispatcher/owner accounts may enter Fleet Monitor mode
             const roleLower = (driverSession.role || "").toLowerCase();
-            const forceMonitor = new URLSearchParams(window.location.search).get("mode") === "monitor";
-            isManagementMode = !!(
-                forceMonitor ||
+            const isPrivilegedRole = !!(
                 roleLower.includes("management") ||
                 roleLower.includes("dispatcher") ||
                 roleLower.includes("admin") ||
                 roleLower.includes("owner") ||
-                driverSession.email === "jeff@swiftlogistics.ph"
+                (driverSession.email || "").toLowerCase() === "jeff@swiftlogistics.ph"
             );
+            const forceMonitor = new URLSearchParams(window.location.search).get("mode") === "monitor";
+            isManagementMode = isPrivilegedRole || (forceMonitor && isPrivilegedRole);
 
             // If user is owner or dispatcher, show link to dispatch counter desk
             const deskBtn = document.getElementById("btnReturnToDesk");
@@ -1030,13 +1030,14 @@
             if (courierLat && courierLng) {
                 const isTruck = courierVehicle.toLowerCase().includes("truck");
                 const emoji = isTruck ? "🚛" : "🛵";
+                const esc = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                 const customIcon = L.divIcon({
                     className: "leaflet-driver-pin",
                     html: `
-                        <div class="driver-marker-pin ${isTruck ? 'truck' : ''}" title="${courierName}">
+                        <div class="driver-marker-pin ${isTruck ? 'truck' : ''}" title="${esc(courierName)}">
                             <span class="driver-radar-ring"></span>
                             <span>${emoji}</span>
-                            <span class="driver-label-pill">${courierName.split(' ')[0]}</span>
+                            <span class="driver-label-pill">${esc((courierName || "Courier").split(' ')[0])}</span>
                         </div>
                     `,
                     iconSize: [38, 38],
@@ -1047,13 +1048,13 @@
                 driverCourierMarker = L.marker([courierLat, courierLng], { icon: customIcon }).addTo(driverMap);
                 driverCourierMarker.bindPopup(`
                     <div style="font-weight: 800; font-size: 13px; color: #0F172A; display: flex; align-items: center; gap: 5px; margin-bottom: 2px;">
-                        <span>${emoji}</span> <span>${courierName}</span>
+                        <span>${emoji}</span> <span>${esc(courierName)}</span>
                     </div>
                     <div style="font-size: 11px; color: #475569; margin-bottom: 2px;">
-                        <strong>Vehicle:</strong> ${courierVehicle}
+                        <strong>Vehicle:</strong> ${esc(courierVehicle)}
                     </div>
                     <div style="font-size: 11px; color: #0369A1; font-weight: 700; margin-bottom: 2px;">
-                        📍 ${courierStreet}
+                        📍 ${esc(courierStreet)}
                     </div>
                     <div style="font-size: 10px; color: #059669; font-weight: 700; background: #ECFDF5; padding: 2px 6px; border-radius: 4px; display: inline-block;">
                         ${activeDeliveries.length} active delivery stop(s)
@@ -1089,15 +1090,17 @@
                 const dist = p.distanceKm != null ? p.distanceKm : (typeof getDistanceFromHub === "function" ? getDistanceFromHub(lat, lng) : 0);
 
                 // MOUNT STOP PIN WITH POPUP CUSTOMER WAYBILL DETAILS
+                const escPin = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                 const stopMarker = L.marker([plotLat, plotLng], { icon: stopIcon }).addTo(driverMap);
+                stopMarker._trackingNo = p.trackingNo;
                 stopMarker.bindPopup(`
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px;">
                         <span style="font-size: 10px; font-weight: 800; background: #FFF7ED; color: #EA580C; padding: 2px 6px; border-radius: 4px; border: 1px solid #FED7AA;">STOP #${idx + 1}</span>
-                        <span style="font-family: monospace; font-size: 11px; font-weight: 700; color: #0F172A;">${p.trackingNo}</span>
+                        <span style="font-family: monospace; font-size: 11px; font-weight: 700; color: #0F172A;">${escPin(p.trackingNo)}</span>
                     </div>
-                    <div style="font-weight: 700; font-size: 12px; color: #0F172A;">${p.name}</div>
-                    <div style="font-size: 11px; color: #475569; margin-top: 1px;">📍 ${p.city}</div>
-                    <div style="font-size: 11px; font-weight: 700; color: #C2410C; margin-top: 3px;">💵 COD: ${p.cod || '₱0.00'}</div>
+                    <div style="font-weight: 700; font-size: 12px; color: #0F172A;">${escPin(p.name)}</div>
+                    <div style="font-size: 11px; color: #475569; margin-top: 1px;">📍 ${escPin(p.city)}</div>
+                    <div style="font-size: 11px; font-weight: 700; color: #C2410C; margin-top: 3px;">💵 COD: ${escPin(p.cod || '₱0.00')}</div>
                     <div style="font-size: 10px; color: #64748B; margin-top: 2px;">⚡ ${dist} km from UB Lipa Hub</div>
                 `);
 
@@ -1190,8 +1193,8 @@
                     const assigned = (p.assignedDriver || "").toLowerCase().trim();
                     const assignedId = (p.assignedDriverId || p.assignedDriverUid || "").toLowerCase().trim();
                     return (cleanId && assignedId === cleanId) ||
-                           (cleanName && (assigned.includes(cleanName) || cleanName.includes(assigned))) ||
-                           ((cleanName.includes("tom") || cleanId.includes("maewsenpai")) && (assigned.includes("tom") || assigned.includes("cruise") || assignedId.includes("maewsenpai")));
+                           (assigned && cleanName && (assigned.includes(cleanName) || cleanName.includes(assigned))) ||
+                           (assigned && (cleanName.includes("tom") || cleanId.includes("maewsenpai")) && (assigned.includes("tom") || assigned.includes("cruise") || assignedId.includes("maewsenpai")));
                 });
             }
 
@@ -1246,10 +1249,14 @@
             const pendingOut = assignedParcels.filter(p => (p.status || "").includes("Out for Delivery")).length; // IN-TRANSIT STOPS REMAINING
             const delivered = assignedParcels.filter(p => (p.status || "").includes("Delivered")).length;          // COMPLETED & SIGNED STOPS
 
-            // VARIABLES FOR CASH-ON-DELIVERY (COD) FINANCIAL CALCULATIONS
+            // VARIABLES FOR CASH-ON-DELIVERY (COD) FINANCIAL CALCULATIONS (EXCLUDE PREPAID / NON-COD)
             let totalCodPending = 0;                                                    // CASH STILL TO COLLECT FROM RECIPIENTS IN PESOS (₱)
             let totalCodCollected = 0;                                                  // CASH ALREADY REMITTED TODAY IN PESOS (₱)
             assignedParcels.forEach(p => {
+                const pm = (p.paymentMethod || "COD").toUpperCase();
+                const codUpper = (p.cod || "").toUpperCase();
+                const isPrepaid = pm === "DEBIT" || pm === "GCASH" || pm === "MAYA" || pm === "PREPAID" || p.paymentStatus === "paid" || codUpper.includes("PAID") || codUpper.includes("GCASH") || codUpper.includes("DEBIT") || codUpper.includes("MAYA");
+                if (isPrepaid) return;
                 const num = parseFloat((p.cod || "").replace(/[^0-9.]/g, "")) || 0;    // PARSE PESO NUMERIC VALUE (E.G. ₱1,250.00 -> 1250)
                 if ((p.status || "").includes("Delivered")) {
                     totalCodCollected += num;                                           // ACCUMULATE CASH COLLECTED (₱)
@@ -1382,12 +1389,21 @@
             }
 
             // Render Card Items
+            const escCard = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+            const escJs = (typeof escapeJsAttr === "function") ? escapeJsAttr : (v => String(v || ""));
+            const safePod = (typeof isSafePodDataUrl === "function") ? isSafePodDataUrl : (v => typeof v === "string" && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(v));
+
             container.innerHTML = displayList.map((p, idx) => {
+                const safeTrk = escJs(p.trackingNo || "");
                 const isDelivered = (p.status || "").includes("Delivered");
-                const currentAttempt = p.attempts || 1;
-                const isAttemptWarning = currentAttempt > 1;
-                const isFailedMax = (p.attempts > 3) || (p.status || "").includes("Failed Delivery") || (p.status || "").includes("Max Attempts Exceeded");
-                const cleanPhone = (p.phone || "").replace(/[^0-9+]/g, "");
+                const failedCnt = Number.isFinite(Number(p.failedAttempts))
+                    ? Number(p.failedAttempts)
+                    : (Array.isArray(p.attemptHistory) ? p.attemptHistory.length : 0);
+                const currentAttempt = Math.min(failedCnt + 1, 3);
+                const isAttemptWarning = failedCnt > 0;
+                const isFailedMax = (failedCnt >= 3) || (p.status || "").includes("Failed Delivery") || (p.status || "").includes("Max Attempts Exceeded");
+                const isPhoneMasked = (p.phone || "").includes("*");
+                const cleanPhone = isPhoneMasked ? "" : (p.phone || "").replace(/[^0-9+]/g, "");
                 const isStarted = !isDelivered && !isFailedMax && !!(p.deliveryStarted || p.deliveryStartedAt || activeInRouteTracking === p.trackingNo);
                 const isInRoute = isStarted;
                 const isBestStop = idx === 0 && courierRouteOptimized && optRes && optRes.isReordered && currentFilter === "OUT";
@@ -1396,7 +1412,7 @@
                     <div class="driver-parcel-card ${isDelivered ? 'delivered-card' : ''} ${isInRoute ? 'in-route-active-card' : ''}">
                         <div class="card-top-row">
                             <div class="card-tracking-box">
-                                <span class="card-tracking-no">${p.trackingNo}</span>
+                                <span class="card-tracking-no">${escCard(p.trackingNo)}</span>
                                 <span style="font-size: 11px; background: #F1F5F9; color: #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600;">
                                     Branch #04 Lipa
                                 </span>
@@ -1419,7 +1435,7 @@
 
                             <div class="card-meta-badges">
                                 <span class="cod-pill">
-                                    💵 COD: ${p.cod || '₱0.00'}
+                                    💵 COD: ${escCard(p.cod || '₱0.00')}
                                 </span>
                                 <span class="attempt-pill ${isAttemptWarning ? 'attempt-pill-warn' : 'attempt-pill-normal'}" title="Delivery Attempt Count">
                                     🔄 Attempt ${currentAttempt}/3
@@ -1435,7 +1451,7 @@
                                 ` : `
                                     <span style="font-size: 11px; font-weight: 800; background: #FFF7ED; color: #C2410C; border: 1px solid #FED7AA; padding: 3px 9px; border-radius: 12px; display: inline-flex; align-items: center; gap: 4px;">
                                         <span class="pulse-dot" style="background: #EA580C;"></span>
-                                        Out for Delivery
+                                        ${escCard(p.status || 'Out for Delivery')}
                                     </span>
                                 `}
                             </div>
@@ -1445,12 +1461,12 @@
                             <div>
                                 <div class="detail-item-label">Consignment Recipient</div>
                                 <div class="detail-item-val" style="font-size: 14.5px; font-weight: 700; color: #0F172A;">
-                                    ${p.name}
+                                    ${escCard(p.name)}
                                 </div>
                                 <div style="font-size: 12.5px; color: #64748B; margin-top: 2px; display: flex; align-items: center;">
-                                    <span>${p.phone || 'No phone provided'}</span>
+                                    <span>${escCard(p.phone || 'No phone provided')}</span>
                                     ${cleanPhone ? `
-                                        <a href="tel:${cleanPhone}" class="phone-call-btn" title="Call customer on phone">
+                                        <a href="tel:${escCard(cleanPhone)}" class="phone-call-btn" title="Call customer on phone">
                                             📞 Call Recipient
                                         </a>
                                     ` : ''}
@@ -1460,22 +1476,22 @@
                             <div>
                                 <div class="detail-item-label">Delivery Destination</div>
                                 <div class="detail-item-val" style="color: #1E293B;">
-                                    📍 ${p.barangay ? `<strong>${p.barangay}</strong>, ` : ''}${p.city || 'Lipa City, Batangas'}${p.addressDetails ? ` &bull; <span style="font-size:12px; color:#475569;">${p.addressDetails}</span>` : ''} ${p.distanceKm != null ? `&bull; <strong style="color: var(--courier-orange);">${p.distanceKm} km</strong> from UB Lipa Hub` : ''}
-                                    <button type="button" class="map-pin-btn" onclick="openHouseDirections('${p.trackingNo}')" style="background: none; border: none; cursor: pointer; color: var(--courier-orange); font-weight: 700; padding: 0; margin-left: 6px;">
+                                    📍 ${p.barangay ? `<strong>${escCard(p.barangay)}</strong>, ` : ''}${escCard(p.city || 'Lipa City, Batangas')}${p.addressDetails ? ` &bull; <span style="font-size:12px; color:#475569;">${escCard(p.addressDetails)}</span>` : ''} ${p.distanceKm != null ? `&bull; <strong style="color: var(--courier-orange);">${escCard(p.distanceKm)} km</strong> from UB Lipa Hub` : ''}
+                                    <button type="button" class="map-pin-btn" onclick="openHouseDirections('${safeTrk}')" style="background: none; border: none; cursor: pointer; color: var(--courier-orange); font-weight: 700; padding: 0; margin-left: 6px;">
                                         View House Directions &rarr;
                                     </button>
                                 </div>
                                 <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                                    📦 ${p.package || 'Standard Courier Package'} &bull; <strong>${p.weightKg || 2.0} kg</strong> (${p.itemCount || 1} pc) &bull; <span style="color: #047857; font-weight: 700;">📅 Est: ${p.estimatedDeliveryDate || 'Today'}</span>
+                                    📦 ${escCard(p.package || 'Standard Courier Package')} &bull; <strong>${escCard(p.weightKg || 2.0)} kg</strong> (${escCard(p.itemCount || 1)} pc) &bull; <span style="color: #047857; font-weight: 700;">📅 Est: ${escCard(p.estimatedDeliveryDate || 'Today')}</span>
                                 </div>
 
                                 <div class="card-landmark-tag">
-                                    <span>🚩 <strong>Landmark / Wayfinding:</strong> ${p.landmarks || p.addressDetails || 'Confirm recipient identity at house gate.'}</span>
+                                    <span>🚩 <strong>Landmark / Wayfinding:</strong> ${escCard(p.landmarks || p.addressDetails || 'Confirm recipient identity at house gate.')}</span>
                                 </div>
 
                                 ${p.lastAttemptReason ? `
                                     <div style="font-size: 11px; color: #B45309; background: #FEF3C7; border: 1px solid #FDE68A; padding: 3px 8px; border-radius: 4px; margin-top: 5px;">
-                                        ⚠️ Previous Attempt (${currentAttempt - 1}/3) Exception: <strong>${p.lastAttemptReason}</strong>${p.lastAttemptNotes ? ` &bull; ${p.lastAttemptNotes}` : ''}
+                                        ⚠️ Previous Attempt (${failedCnt}/3) Exception: <strong>${escCard(p.lastAttemptReason)}</strong>${p.lastAttemptNotes ? ` &bull; ${escCard(p.lastAttemptNotes)}` : ''}
                                     </div>
                                 ` : ''}
                             </div>
@@ -1483,14 +1499,14 @@
 
                         <div class="card-action-bar">
                             <div style="font-size: 11.5px; color: var(--text-muted);">
-                                🚚 Assigned Transport: <strong>${p.driverVehicle || driverSession.vehicleType || 'Motorcycle'}</strong>
+                                🚚 Assigned Transport: <strong>${escCard(p.driverVehicle || driverSession.vehicleType || 'Motorcycle')}</strong>
                             </div>
 
                             <div>
                                 ${isDelivered ? `
                                     <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
-                                        ${typeof p.proofPhoto === "string" && p.proofPhoto.startsWith("data:image/") ? `
-                                            <button type="button" class="btn-house-directions" style="padding: 4px 10px; font-size: 11px;" onclick="openPodPhotoLightbox('${p.trackingNo}')">📷 View Evidence</button>
+                                        ${safePod(p.proofPhoto) ? `
+                                            <button type="button" class="btn-house-directions" style="padding: 4px 10px; font-size: 11px;" onclick="openPodPhotoLightbox('${safeTrk}')">📷 View Evidence</button>
                                         ` : ''}
                                         <span style="font-size: 12px; font-weight: 700; color: #059669; display: inline-flex; align-items: center; gap: 6px;">
                                             ✓ Remitted to Lipa Branch Counter
@@ -1502,7 +1518,7 @@
                                     </span>
                                 ` : isManagementMode ? `
                                     <div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
-                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${p.trackingNo}')" title="View turn-by-turn directions and landmarks for this house">
+                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${safeTrk}')" title="View turn-by-turn directions and landmarks for this house">
                                             <span>🏠 View Route & Directions</span>
                                         </button>
                                         <span style="font-size: 11px; font-weight: 700; color: #0284C7; background: #F0F9FF; border: 1px solid #BAE6FD; padding: 4px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
@@ -1511,10 +1527,10 @@
                                     </div>
                                 ` : !isStarted ? `
                                     <div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
-                                        <button type="button" class="btn-start-delivery" onclick="handleStartDelivery('${p.trackingNo}')" title="Start delivery transit to customer destination">
+                                        <button type="button" class="btn-start-delivery" onclick="handleStartDelivery('${safeTrk}')" title="Start delivery transit to customer destination">
                                             <span>🚀 START DELIVERY</span>
                                         </button>
-                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${p.trackingNo}')" title="View turn-by-turn directions and landmarks for this house">
+                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${safeTrk}')" title="View turn-by-turn directions and landmarks for this house">
                                             <span>🏠 Directions</span>
                                         </button>
                                     </div>
@@ -1523,13 +1539,13 @@
                                         <span style="font-size: 11px; font-weight: 800; background: #EA580C; color: #FFFFFF; padding: 5px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
                                             ⚡ In Progress
                                         </span>
-                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${p.trackingNo}')" title="View turn-by-turn directions and landmarks for this house">
+                                        <button type="button" class="btn-house-directions" onclick="openHouseDirections('${safeTrk}')" title="View turn-by-turn directions and landmarks for this house">
                                             <span>🏠 Directions</span>
                                         </button>
-                                        <button type="button" class="btn-attempt-action" onclick="openDriverAttemptModal('${p.trackingNo}')" title="Log delivery attempt if recipient is not available">
+                                        <button type="button" class="btn-attempt-action" onclick="openDriverAttemptModal('${safeTrk}')" title="Log delivery attempt if recipient is not available">
                                             🔄 Attempt
                                         </button>
-                                        <button type="button" class="btn-deliver-action" onclick="openDeliveryProofModal('${p.trackingNo}')">
+                                        <button type="button" class="btn-deliver-action" onclick="openDeliveryProofModal('${safeTrk}')">
                                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                             Mark Delivered
                                         </button>
@@ -1818,14 +1834,21 @@
         // ============================================================================
         async function submitDeliveryProof() {
             // STEP 1: VERIFY PENDING TRACKING NUMBER, RECIPIENT NAME & EVIDENCE PHOTO
+            if (isManagementMode) {
+                showToast("Fleet Monitor mode is read-only.", "warning");
+                return;
+            }
             if (!pendingDeliverTracking) return;
             const receivedBy = (document.getElementById("proofModalReceivedBy")?.value || "").trim();
             if (!receivedBy) {
                 showToast("Please enter the name of the person who received the package.", "warning");
                 return;
             }
-            if (!capturedProofPhotoDataUrl || !capturedProofPhotoDataUrl.startsWith("data:image/")) {
-                showToast("Please capture or upload a delivery evidence photo before confirming POD.", "warning");
+            const safePodCheck = (typeof isSafePodDataUrl === "function")
+                ? isSafePodDataUrl(capturedProofPhotoDataUrl)
+                : (typeof capturedProofPhotoDataUrl === "string" && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(capturedProofPhotoDataUrl));
+            if (!safePodCheck) {
+                showToast("Please capture or upload a valid JPEG/PNG/WEBP delivery evidence photo before confirming POD.", "warning");
                 return;
             }
             const proofRemarks = (document.getElementById("proofModalRemarks")?.value || "").trim();
@@ -1891,7 +1914,10 @@
             }
 
             pendingAttemptTracking = trackingNo;
-            const currentAttempt = parcel.attempts || 1;
+            const failedCntModal = Number.isFinite(Number(parcel.failedAttempts))
+                ? Number(parcel.failedAttempts)
+                : (Array.isArray(parcel.attemptHistory) ? parcel.attemptHistory.length : 0);
+            const currentAttempt = Math.min(failedCntModal + 1, 3);
 
             document.getElementById("attemptModalTrackingNo").innerText = parcel.trackingNo;
             document.getElementById("attemptModalCustomerName").innerText = parcel.name;
@@ -1920,6 +1946,10 @@
 
         // SUBMIT FAILED DELIVERY ATTEMPT RECORD
         async function submitDeliveryAttempt() {
+            if (isManagementMode) {
+                showToast("Fleet Monitor mode is read-only.", "warning");
+                return;
+            }
             if (!pendingAttemptTracking) return;
             const btn = document.getElementById("btnSubmitAttempt");
             btn.disabled = true;
@@ -1951,6 +1981,10 @@
         //          target, triggers real-time telemetry, and displays house directions.
         // ============================================================================
         async function handleStartDelivery(trackingNo) {
+            if (isManagementMode) {
+                showToast("Fleet Monitor mode is read-only.", "warning");
+                return;
+            }
             const parcel = parcelsList.find(p => p.trackingNo === trackingNo);
             if (!parcel) return;
 
@@ -2004,7 +2038,7 @@
             document.getElementById("dirModalCustomerName").innerText = parcel.name;
             document.getElementById("dirModalPhone").innerText = parcel.phone || "No phone provided";
 
-            const cleanPhone = (parcel.phone || "").replace(/[^0-9+]/g, "");
+            const cleanPhone = (parcel.phone || "").includes("*") ? "" : (parcel.phone || "").replace(/[^0-9+]/g, "");
             const callBtn = document.getElementById("dirModalCallBtn");
             if (callBtn) {
                 if (cleanPhone) {
@@ -2032,6 +2066,7 @@
             // Build road guidance steps
             const stepsContainer = document.getElementById("dirModalSteps");
             if (stepsContainer) {
+                const escDir = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                 stepsContainer.innerHTML = `
                     <div class="dir-step-row">
                         <span class="dir-step-icon">🏢</span>
@@ -2043,15 +2078,15 @@
                     <div class="dir-step-row">
                         <span class="dir-step-icon">🛵</span>
                         <div>
-                            <strong>Transit Corridor to ${parcel.barangay || parcel.city}</strong>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 1px;">Drive ~${dist} km towards ${parcel.city || 'Lipa City'}. Follow highway signage.</div>
+                            <strong>Transit Corridor to ${escDir(parcel.barangay || parcel.city)}</strong>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 1px;">Drive ~${escDir(dist)} km towards ${escDir(parcel.city || 'Lipa City')}. Follow highway signage.</div>
                         </div>
                     </div>
                     <div class="dir-step-row">
                         <span class="dir-step-icon">📍</span>
                         <div>
-                            <strong>Turn into ${parcel.addressDetails || parcel.barangay || 'Destination Street'}</strong>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 1px;">Slow down upon reaching ${parcel.barangay || 'the target area'} and check street numbers.</div>
+                            <strong>Turn into ${escDir(parcel.addressDetails || parcel.barangay || 'Destination Street')}</strong>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 1px;">Slow down upon reaching ${escDir(parcel.barangay || 'the target area')} and check street numbers.</div>
                         </div>
                     </div>
                     <div class="dir-step-row dir-step-destination">
@@ -2059,7 +2094,7 @@
                         <div>
                             <strong style="color: #EA580C;">Destination House Arrival</strong>
                             <div style="font-size: 11.5px; color: #1E293B; font-weight: 600; margin-top: 2px;">
-                                🚩 Landmark: ${landmarkText}
+                                🚩 Landmark: ${escDir(landmarkText)}
                             </div>
                         </div>
                     </div>
@@ -2070,7 +2105,10 @@
             const btnDeliver = document.getElementById("dirModalDeliverBtn");
             const btnAttempt = document.getElementById("dirModalAttemptBtn");
             const isDelivered = (parcel.status || "").includes("Delivered");
-            const isFailedMax = (parcel.attempts > 3) || (parcel.status || "").includes("Failed Delivery") || (parcel.status || "").includes("Max Attempts Exceeded");
+            const dirFailedCnt = Number.isFinite(Number(parcel.failedAttempts))
+                ? Number(parcel.failedAttempts)
+                : (Array.isArray(parcel.attemptHistory) ? parcel.attemptHistory.length : 0);
+            const isFailedMax = (dirFailedCnt >= 3) || (parcel.status || "").includes("Failed Delivery") || (parcel.status || "").includes("Max Attempts Exceeded");
             const isStarted = !isDelivered && !isFailedMax && !!(parcel.deliveryStarted || parcel.deliveryStartedAt || activeInRouteTracking === parcel.trackingNo);
 
             if (isManagementMode || isDelivered || isFailedMax) {
@@ -2115,10 +2153,9 @@
             // Center Leaflet map on this house pin
             if (driverMap) {
                 driverMap.setView([lat, lng], 16, { animate: true });
-                const assigned = getAssignedDriverParcels().filter(p => (p.status || "").includes("Out for Delivery"));
-                const idx = assigned.findIndex(x => x.trackingNo === trackingNo);
-                if (idx >= 0 && driverStopMarkers[idx]) {
-                    driverStopMarkers[idx].openPopup();
+                const matchedMarker = driverStopMarkers.find(mk => mk && mk._trackingNo === trackingNo);
+                if (matchedMarker) {
+                    matchedMarker.openPopup();
                 }
             }
         }

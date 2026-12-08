@@ -46,7 +46,7 @@
                     <div class="courier-icon-badge">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="1" y="3" width="15" height="13"></rect>
-                            <polygon points="16 8 20 8 23 11 23 16 16 16 8"></polygon>
+                            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
                             <circle cx="5.5" cy="18.5" r="2.5"></circle>
                             <circle cx="18.5" cy="18.5" r="2.5"></circle>
                         </svg>
@@ -816,7 +816,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <!-- TRIPWIREJS LAYER-7 SENTRY SDK (VENDOR) -->
-    <script src="vendor/tripwire.js?v=2.4.0"></script>
+    <script src="vendor/tripwire.js?v=2.4.1"></script>
     <script src="firebase-config.js"></script>
     <!-- ====================================================================
          LEAFLET.JS V1.9.4 MAP ENGINE (OPEN-SOURCE CLIENT GIS RUNTIME)
@@ -825,7 +825,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.0"></script>
+    <script src="app.js?v=4.9.1"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)
@@ -887,6 +887,7 @@
                     if (typeof closeBookParcelModal === "function") closeBookParcelModal();
                     if (typeof closeTermsModal === "function") closeTermsModal();
                     if (typeof closeUpdateStatusModal === "function") closeUpdateStatusModal();
+                    if (typeof closePodPhotoLightbox === "function") closePodPhotoLightbox();
                 }
             });
         });
@@ -953,31 +954,8 @@
             }
         });
 
-        // ============================================================================
-        // RETRIEVE ASSIGNED CONSIGNMENTS FOR A SPECIFIC COURIER
-        // PURPOSE:  Queries runtime parcelsList and returns all shipments assigned
-        //           to the courier, matching by staff ID, full name, or user alias.
-        // ============================================================================
-        function getParcelsForDriver(driverId, driverName) {
-            if (!parcelsList || parcelsList.length === 0) {
-                parcelsList = (typeof getLocalParcels === "function") ? getLocalParcels() : [];
-            }
-            const cleanId = (driverId || "").toLowerCase().trim();
-            const cleanName = (driverName || "").toLowerCase().trim();
-
-            return parcelsList.filter(p => {
-                if (!p.assignedDriver && !p.assignedDriverId && !p.assignedDriverUid) return false;
-                const assigned = (p.assignedDriver || "").toLowerCase().trim();
-                const assignedId = (p.assignedDriverId || p.assignedDriverUid || "").toLowerCase().trim();
-
-                const idMatch = cleanId && (assignedId === cleanId);
-                const nameMatch = cleanName && (assigned.includes(cleanName) || cleanName.includes(assigned));
-                const aliasMatch = (cleanName.includes("tom") || cleanId.includes("maewsenpai")) && 
-                                   (assigned.includes("tom") || assigned.includes("cruise") || assignedId.includes("maewsenpai"));
-
-                return idMatch || nameMatch || aliasMatch;
-            });
-        }
+        // RETRIEVE ASSIGNED CONSIGNMENTS FOR A SPECIFIC COURIER (DELEGATES TO SHARED APP.JS)
+        // Duplicate inline definition removed so app.js's hardened getParcelsForDriver() is used directly.
 
         // ============================================================================
         // CLEAR PLOTTED DELIVERY ROUTE AND STOP MARKERS
@@ -1057,8 +1035,9 @@
 
             if (activeStops.length === 0) {
                 if (routeBar && routeText) {
+                    const escRadar = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                     routeBar.style.display = "flex";
-                    routeText.innerHTML = `<strong>${d.driverName}</strong> has no active delivery stops assigned (Standby at Hub).`;
+                    routeText.innerHTML = `<strong>${escRadar(d.driverName)}</strong> has no active delivery stops assigned (Standby at Hub).`;
                 }
                 return;
             }
@@ -1087,10 +1066,11 @@
             stopCoordsList.forEach(({ parcel, coords, index }) => {
                 const isNext = index === 1;
                 const isOptimizedFirst = radarRouteUseOptimization && optRes && optRes.isReordered && index === 1;
+                const escStop = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                 const stopIcon = L.divIcon({
                     className: "leaflet-radar-stop-pin",
                     html: `
-                        <div class="radar-stop-pin ${isNext ? 'current-stop' : ''}" title="Stop #${index}: ${parcel.trackingNo}">
+                        <div class="radar-stop-pin ${isNext ? 'current-stop' : ''}" title="Stop #${index}: ${escStop(parcel.trackingNo)}">
                             <span class="stop-badge-num">${index}</span>
                         </div>
                     `,
@@ -1108,17 +1088,17 @@
                         📍 Route Stop #${index} ${isOptimizedFirst ? '(⚡ Best First Stop)' : (isNext ? '(Next Delivery 🚀)' : '')}
                     </div>
                     <div style="font-size: 12.5px; font-weight: 800; color: #0F172A; margin: 3px 0 2px 0;">
-                        ${parcel.trackingNo} &bull; ${parcel.name}
+                        ${escStop(parcel.trackingNo)} &bull; ${escStop(parcel.name)}
                     </div>
                     <div style="font-size: 11px; color: #334155;">
-                        📍 ${dest}
+                        📍 ${escStop(dest)}
                     </div>
-                    ${parcel.addressDetails ? `<div style="font-size: 10.5px; color: #64748B;">${parcel.addressDetails}</div>` : ''}
-                    ${parcel.landmarks ? `<div style="font-size: 10.5px; color: #D97706; margin-top: 2px;">🚩 Landmark: ${parcel.landmarks}</div>` : ''}
+                    ${parcel.addressDetails ? `<div style="font-size: 10.5px; color: #64748B;">${escStop(parcel.addressDetails)}</div>` : ''}
+                    ${parcel.landmarks ? `<div style="font-size: 10.5px; color: #D97706; margin-top: 2px;">🚩 Landmark: ${escStop(parcel.landmarks)}</div>` : ''}
                     ${isOptimizedFirst ? `<div style="font-size: 10px; font-weight: 700; color: #047857; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 2px 6px; border-radius: 4px; margin-top: 3px;">✨ Recommended Stop #1: Closer to courier, saves backtracking!</div>` : ''}
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 5px; padding-top: 4px; border-top: 1px dashed #E2E8F0;">
-                        <span style="font-size: 10.5px; font-weight: 700; color: #059669; background: #ECFDF5; padding: 2px 6px; border-radius: 4px;">${parcel.status}</span>
-                        <span style="font-size: 11.5px; font-weight: 800; color: #EA580C;">${parcel.paymentMethod || 'COD'}: ${codDisplay}</span>
+                        <span style="font-size: 10.5px; font-weight: 700; color: #059669; background: #ECFDF5; padding: 2px 6px; border-radius: 4px;">${escStop(parcel.status)}</span>
+                        <span style="font-size: 11.5px; font-weight: 800; color: #EA580C;">${escStop(parcel.paymentMethod || 'COD')}: ${escStop(codDisplay)}</span>
                     </div>
                 `);
                 activeRadarStopMarkers.push(stopMarker);
@@ -1327,7 +1307,7 @@
                     btn.type = "button";
                     btn.className = `btn-radar-driver ${currentActiveBtn === id ? 'active' : ''}`;
                     btn.dataset.driverId = id;
-                    btn.innerHTML = `${emoji} ${d.driverName.split(' ')[0]}`;
+                    btn.innerText = `${emoji} ${(d.driverName || 'Courier').split(' ')[0]}`;
                     btn.title = `Locate ${d.driverName} (${d.status || 'En-Route'})`;
                     btn.onclick = () => focusFleetRadarDriver(id);
                     controls.appendChild(btn);
@@ -1384,11 +1364,18 @@
                 }
 
                 // BUILD CURRENTLY DELIVERING BLOCK HTML
+                const escPop = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+                const escPopJs = (typeof escapeJsAttr === "function") ? escapeJsAttr : (v => String(v || ""));
+                const safeDriverIdJs = escPopJs(id);
                 let currentParcelHtml = "";
                 if (currentParcel) {
                     const dest = currentParcel.barangay ? `${currentParcel.barangay}, ${currentParcel.city}` : currentParcel.city;
-                    const attempts = (currentParcel.deliveryAttempts && currentParcel.deliveryAttempts.length > 0)
-                        ? `⚠️ Attempt ${currentParcel.deliveryAttempts.length} of 3`
+                    const failedCnt = Number.isFinite(Number(currentParcel.failedAttempts))
+                        ? Number(currentParcel.failedAttempts)
+                        : (Array.isArray(currentParcel.attemptHistory) ? currentParcel.attemptHistory.length : 0);
+                    const attemptNum = Math.min(failedCnt + 1, 3);
+                    const attempts = failedCnt > 0
+                        ? `⚠️ Attempt ${attemptNum} of 3 (${failedCnt} failed)`
                         : `⏱️ 1st Delivery Attempt`;
                     const codVal = currentParcel.paymentMethod === "PREPAID" ? "Prepaid (Paid)" : (currentParcel.cod || "₱0.00");
                     const isReorderedFirst = optRes && optRes.isReordered && radarRouteUseOptimization;
@@ -1405,20 +1392,20 @@
                                 </span>
                             </div>
                             <div style="font-size: 12px; font-weight: 800; color: #0F172A; font-family: monospace;">
-                                ${currentParcel.trackingNo}
+                                ${escPop(currentParcel.trackingNo)}
                             </div>
                             <div style="font-size: 11.5px; font-weight: 700; color: #1E293B; margin-top: 1px;">
-                                👤 ${currentParcel.name}
+                                👤 ${escPop(currentParcel.name)}
                             </div>
                             <div style="font-size: 10.5px; color: #475569; margin-top: 1px;">
-                                📍 ${dest}
+                                📍 ${escPop(dest)}
                             </div>
-                            ${currentParcel.addressDetails ? `<div style="font-size: 10px; color: #64748B;">${currentParcel.addressDetails}</div>` : ''}
-                            ${currentParcel.landmarks ? `<div style="font-size: 10px; color: #D97706; margin-top: 2px;">🚩 Landmark: ${currentParcel.landmarks}</div>` : ''}
-                            ${isReorderedFirst ? `<div style="font-size: 9.5px; font-weight: 700; color: #047857; background: #DCFCE7; border: 1px solid #A7F3D0; padding: 2px 6px; border-radius: 4px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;">⚡ Best Stop #1: Closer to courier (Saves ~${optRes.savedDistanceKm} km vs original sequence)</div>` : ''}
+                            ${currentParcel.addressDetails ? `<div style="font-size: 10px; color: #64748B;">${escPop(currentParcel.addressDetails)}</div>` : ''}
+                            ${currentParcel.landmarks ? `<div style="font-size: 10px; color: #D97706; margin-top: 2px;">🚩 Landmark: ${escPop(currentParcel.landmarks)}</div>` : ''}
+                            ${isReorderedFirst ? `<div style="font-size: 9.5px; font-weight: 700; color: #047857; background: #DCFCE7; border: 1px solid #A7F3D0; padding: 2px 6px; border-radius: 4px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;">⚡ Best Stop #1: Closer to courier (Saves ~${escPop(optRes.savedDistanceKm)} km vs original sequence)</div>` : ''}
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 5px; padding-top: 4px; border-top: 1px dashed #CBD5E1; font-size: 10px;">
-                                <span style="color: #EA580C; font-weight: 800;">💵 ${currentParcel.paymentMethod || 'COD'}: ${codVal}</span>
-                                <span style="color: #64748B; font-weight: 600;">${attempts}</span>
+                                <span style="color: #EA580C; font-weight: 800;">💵 ${escPop(currentParcel.paymentMethod || 'COD')}: ${escPop(codVal)}</span>
+                                <span style="color: #64748B; font-weight: 600;">${escPop(attempts)}</span>
                             </div>
                         </div>
                     `;
@@ -1444,16 +1431,16 @@
                                 </span>
                                 <div style="flex: 1; min-width: 0;">
                                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                                        <span style="font-size: 10.5px; font-weight: 700; color: #0F172A; font-family: monospace;">${p.trackingNo}</span>
+                                        <span style="font-size: 10.5px; font-weight: 700; color: #0F172A; font-family: monospace;">${escPop(p.trackingNo)}</span>
                                         <span style="font-size: 9px; font-weight: 700; color: ${isCurrent ? '#EA580C' : '#64748B'};">
                                             ${isBestFirst ? '⚡ Best Stop #1' : (isCurrent ? '🚀 Next Stop' : `Stop #${idx + 1}`)}
                                         </span>
                                     </div>
                                     <div style="font-size: 10px; color: #334155; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                        ${p.name}
+                                        ${escPop(p.name)}
                                     </div>
                                     <div style="font-size: 9.5px; color: #64748B;">
-                                        ${stopDest}
+                                        ${escPop(stopDest)}
                                     </div>
                                 </div>
                             </div>
@@ -1466,7 +1453,7 @@
                                 <span style="font-size: 9.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.5px;">
                                     🗺️ DELIVERY ROUTE STOPS (${activeStops.length}) ${optRes?.isReordered && radarRouteUseOptimization ? `<span style="font-size: 9px; color: #059669; font-weight: 800;">(⚡ Optimized)</span>` : ''}
                                 </span>
-                                <button type="button" onclick="event.stopPropagation(); window.drawDriverRouteOnRadar('${id}');" style="font-size: 9.5px; font-weight: 700; background: #EFF6FF; border: 1px solid #BFDBFE; color: #1D4ED8; padding: 1px 6px; border-radius: 4px; cursor: pointer;">
+                                <button type="button" onclick="event.stopPropagation(); window.drawDriverRouteOnRadar('${safeDriverIdJs}');" style="font-size: 9.5px; font-weight: 700; background: #EFF6FF; border: 1px solid #BFDBFE; color: #1D4ED8; padding: 1px 6px; border-radius: 4px; cursor: pointer;">
                                     Plot Route 🛣️
                                 </button>
                             </div>
@@ -1487,10 +1474,10 @@
                 const customIcon = L.divIcon({
                     className: "leaflet-driver-pin",
                     html: `
-                        <div class="driver-marker-pin ${isTruck ? 'truck' : ''}" title="${d.driverName}">
+                        <div class="driver-marker-pin ${isTruck ? 'truck' : ''}" title="${escPop(d.driverName)}">
                             <span class="driver-radar-ring"></span>
                             <span>${emoji}</span>
-                            <span class="driver-label-pill">${d.driverName.split(' ')[0]}</span>
+                            <span class="driver-label-pill">${escPop((d.driverName || "Courier").split(' ')[0])}</span>
                         </div>
                     `,
                     iconSize: [38, 38],
@@ -1503,17 +1490,17 @@
                     <div style="font-family: inherit; min-width: 250px; max-width: 285px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
                             <div style="font-weight: 800; font-size: 13px; color: #0F172A; display: flex; align-items: center; gap: 5px;">
-                                <span>${emoji}</span> <span>${d.driverName}</span>
+                                <span>${emoji}</span> <span>${escPop(d.driverName)}</span>
                             </div>
                             <span style="font-size: 9.5px; font-weight: 700; color: ${activeStops.length > 0 ? '#059669' : '#64748B'}; background: ${activeStops.length > 0 ? '#ECFDF5' : '#F1F5F9'}; padding: 1px 6px; border-radius: 4px;">
                                 ${activeStops.length > 0 ? `${activeStops.length} active stop(s)` : 'Available at Hub'}
                             </span>
                         </div>
                         <div style="font-size: 11px; color: #475569; margin-bottom: 2px;">
-                            <strong>Vehicle:</strong> ${d.vehicleType || 'Motorcycle (Express 2-Wheeler)'}
+                            <strong>Vehicle:</strong> ${escPop(d.vehicleType || 'Motorcycle (Express 2-Wheeler)')}
                         </div>
                         <div style="font-size: 11px; color: #0369A1; font-weight: 700; margin-bottom: 2px;">
-                            📍 ${d.currentStreet || 'En-Route Batangas Corridor'}
+                            📍 ${escPop(d.currentStreet || 'En-Route Batangas Corridor')}
                         </div>
                         <div style="font-size: 9.5px; color: #94A3B8; font-family: monospace;">
                             GPS: ${Number(d.lat).toFixed(4)}° N, ${Number(d.lng).toFixed(4)}° E
@@ -1524,11 +1511,11 @@
 
                         <div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid #E2E8F0; display: flex; flex-direction: column; gap: 4px;">
                             ${activeStops.length > 0 ? `
-                                <button type="button" onclick="event.stopPropagation(); window.drawDriverRouteOnRadar('${id}');" style="width: 100%; font-size: 10.5px; font-weight: 800; color: #FFFFFF; background: #1E40AF; border: none; padding: 5px 8px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
+                                <button type="button" onclick="event.stopPropagation(); window.drawDriverRouteOnRadar('${safeDriverIdJs}');" style="width: 100%; font-size: 10.5px; font-weight: 800; color: #FFFFFF; background: #1E40AF; border: none; padding: 5px 8px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
                                     🛣️ Trace Delivery Route on Map
                                 </button>
                             ` : ''}
-                            <a href="driver.html?driverId=${id}" style="width: 100%; box-sizing: border-box; font-size: 10.5px; font-weight: 800; color: #EA580C; background: #FFF7ED; border: 1px solid #FED7AA; padding: 5px 8px; border-radius: 5px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 4px;">
+                            <a href="driver.html?driverId=${encodeURIComponent(id)}" style="width: 100%; box-sizing: border-box; font-size: 10.5px; font-weight: 800; color: #EA580C; background: #FFF7ED; border: 1px solid #FED7AA; padding: 5px 8px; border-radius: 5px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 4px;">
                                 🚚 View Courier Run-Sheet
                             </a>
                         </div>
