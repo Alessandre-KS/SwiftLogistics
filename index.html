@@ -675,7 +675,7 @@
                     <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
                         <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: #92400E;">
                             <input type="checkbox" id="newIsFragile" onchange="updateBookingCalculations()" style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer;">
-                            <span>⚠️ Contains Breakable / Fragile Items (+₱75.00 Special Handling Surcharge)</span>
+                            <span>⚠️ Contains Breakable / Fragile Items (+₱50.00 Special Handling Surcharge)</span>
                         </label>
                         <div id="fragileHandlingNotice" class="fragile-notice-box" style="display: none;">
                             <span>🛡️</span>
@@ -683,13 +683,14 @@
                         </div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
-                            <span>Base Freight: <strong id="calcBaseShippingFee">₱120.00</strong></span>
+                            <span>Base Freight: <strong id="calcBaseShippingFee">₱60.00</strong></span>
                             <span>Weight Fee: <strong id="calcWeightSurcharge">₱0.00</strong></span>
+                            <span>Distance Fee: <strong id="calcDistanceSurcharge">₱0.00</strong></span>
                             <span>Fragile Fee: <strong id="calcFragileSurcharge" style="color: #B45309;">₱0.00</strong></span>
-                            <span>Total Shipping Fee: <strong id="calcTotalFreightFee" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                            <span>Total Shipping Fee: <strong id="calcTotalFreightFee" style="color: #EA580C; font-size: 13.5px;">₱60.00</strong></span>
                         </div>
                         <div id="calcFreightEquation" style="font-size: 11px; color: #78350F; font-family: var(--font-mono); margin-top: 6px; background: #FEF3C7; padding: 5px 8px; border-radius: 5px;">
-                            Equation: ₱120.00 (2-Wheeler Base, ≤3kg) + ₱0.00 (0.0 extra kg × ₱15) + ₱0.00 (Fragile) = ₱120.00
+                            Equation: ₱60.00 (2-Wheeler Base, ≤3kg &amp; ≤10km) + ₱0.00 (0.0 extra kg × ₱10) + ₱0.00 (0.0 extra km × ₱5) + ₱0.00 (Fragile) = ₱60.00
                         </div>
                     </div>
 
@@ -739,7 +740,7 @@
                 <p>For COD consignments, the recipient must tender exact currency upon parcel handover. Collected funds are cleared and digitally remitted to merchant accounts within twenty-four (24) banking hours. A physical or digital receipt with unique POD token verification is required upon handover.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">3. Fragile & Breakable Item Special Handling</h4>
-                <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱75.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
+                <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱50.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">4. Weight & Cargo Capacity Limits</h4>
                 <p>Motorcycle (Express 2-Wheeler) dispatch enforces a strict maximum weight limit of 15.0 kg and 10 items. Shipments between 15.1 kg and 500.0 kg (up to 50 items) — or bulky/fragile cargo manually selected — dispatch via Cargo Truck (Heavy 4/6-Wheeler). Any single consignment exceeding 500.0 kg or 50 items must be split into multiple separate waybills.</p>
@@ -839,7 +840,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.11"></script>
+    <script src="app.js?v=4.9.12"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)

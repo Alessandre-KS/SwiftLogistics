@@ -283,7 +283,7 @@
                         <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
                             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: #92400E;">
                                 <input type="checkbox" id="inputIsFragile" onchange="updateLiveSticker()" style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer;">
-                                <span>⚠️ Contains Breakable / Fragile Items (+₱75.00 Special Handling Surcharge)</span>
+                                <span>⚠️ Contains Breakable / Fragile Items (+₱50.00 Special Handling Surcharge)</span>
                             </label>
 
                             <div id="manifestFragileNotice" class="fragile-notice-box" style="display: none;">
@@ -311,13 +311,14 @@
                             </div>
 
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
-                                <span>Base Freight: <strong id="manifestBaseFee">₱120.00</strong></span>
+                                <span>Base Freight: <strong id="manifestBaseFee">₱60.00</strong></span>
                                 <span>Weight Fee: <strong id="manifestWeightFee">₱0.00</strong></span>
+                                <span>Distance Fee: <strong id="manifestDistanceFee">₱0.00</strong></span>
                                 <span>Fragile Fee: <strong id="manifestFragileFee" style="color: #B45309;">₱0.00</strong></span>
-                                <span>Total Shipping Fee: <strong id="manifestTotalFreight" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
+                                <span>Total Shipping Fee: <strong id="manifestTotalFreight" style="color: #EA580C; font-size: 13.5px;">₱60.00</strong></span>
                             </div>
                             <div id="manifestFreightEquation" style="font-size: 11px; color: #78350F; font-family: var(--font-mono); margin-top: 6px; background: #FEF3C7; padding: 6px 8px; border-radius: 5px;">
-                                Equation: ₱120.00 (2-Wheeler Base, ≤3 kg) + ₱0.00 (0.0 extra kg × ₱15) + ₱0.00 (Fragile) = ₱120.00
+                                Equation: ₱60.00 (2-Wheeler Base, ≤3kg &amp; ≤10km) + ₱0.00 (0.0 extra kg × ₱10) + ₱0.00 (0.0 extra km × ₱5) + ₱0.00 (Fragile) = ₱60.00
                             </div>
                         </div>
 
@@ -366,7 +367,7 @@
                                 <span>Add Hub Shipping Fee to Doorstep COD Total (buyer shoulders shipping)</span>
                             </label>
                             <div id="codTotalEquationText" style="font-size: 11.5px; font-family: var(--font-mono); font-weight: 700; color: #0F172A; background: #FFFFFF; border: 1px dashed #FDBA74; border-radius: 6px; padding: 6px 9px;">
-                                Item COD (₱1,250.00) + Shipping Fee (₱120.00) = Total to Collect: ₱1,370.00
+                                Item COD (₱1,250.00) + Shipping Fee (₱60.00) = Total to Collect: ₱1,310.00
                             </div>
                         </div>
 
@@ -375,7 +376,7 @@
                             <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; color: #334155; line-height: 1.45;">
                                 <input type="checkbox" id="inputAgreeTerms" checked style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer; margin-top: 2px;">
                                 <span>
-                                    I have read and agree to the <strong>SwiftLogistics Consignment Terms &amp; Conditions</strong> covering Standard Freight, Cash on Delivery (COD) remittances, Fragile Handling (+₱75.00), Capacity limits, and maximum 3 delivery attempts.
+                                    I have read and agree to the <strong>SwiftLogistics Consignment Terms &amp; Conditions</strong> covering Standard Freight, Cash on Delivery (COD) remittances, Fragile Handling (+₱50.00), Capacity limits, and maximum 3 delivery attempts.
                                     <a href="#" onclick="openManifestTermsModal(event)" style="color: #2563EB; font-weight: 700; text-decoration: underline; margin-left: 4px;">
                                         [Read Full Terms &amp; Conditions]
                                     </a>
@@ -512,7 +513,7 @@
                                 COLLECT FROM RECIPIENT
                             </div>
                             <div style="font-size: 8.5px; font-weight: 700; color: #64748B; margin-top: 2px;" id="stickerFreightLine">
-                                Freight: ₱120.00
+                                Hub Shipping: ₱60.00
                             </div>
                         </div>
 
@@ -567,7 +568,7 @@
                 <p>For COD consignments, the recipient must tender exact currency upon parcel handover. Collected funds are cleared and remitted within twenty-four (24) banking hours with live camera Proof of Delivery evidence.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">3. Fragile &amp; Breakable Item Special Handling</h4>
-                <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱75.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
+                <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱50.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">4. Weight &amp; Cargo Capacity Limits</h4>
                 <p>Motorcycle (Express 2-Wheeler) dispatch enforces a strict maximum limit of 15.0 kg and 10 items. Shipments between 15.1 kg and 500.0 kg (up to 50 items) — or bulky/fragile cargo manually assigned — dispatch via Cargo Truck (Heavy 4/6-Wheeler). Single consignments exceeding 500.0 kg or 50 items must be split into separate waybills.</p>
@@ -601,7 +602,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.11"></script>
+    <script src="app.js?v=4.9.12"></script>
 
     <script>
         // ============================================================================
@@ -616,6 +617,8 @@
         let routePolyline = null;                                               // HIGHWAY DRIVING POLYLINE BETWEEN HUB AND CONSIGNEE
         let customPinnedCoords = null;                                          // STORES FINE-TUNED DRAG-AND-DROP COORDINATES
         let activeRouteRequestId = 0;                                           // GUARD COUNTER TO PREVENT OUT-OF-ORDER OSRM RESPONSES
+        let lastManifestRouteKey = "";                                          // PREVENTS DUPLICATE OSRM REQUESTS FOR SAME COORDS
+        let liveRouteDistanceKm = null;                                         // ACTIVE OSRM OR PINNED DISTANCE IN KM
 
         // ============================================================================
         // INITIALIZATION ON DOM CONTENT LOADED
@@ -744,6 +747,8 @@
         // RESET MANUAL PIN OVERRIDES WHEN OPERATOR SELECTS A NEW CITY OR BARANGAY FROM DROPDOWN
         function onCityOrBarangayChange() {
             customPinnedCoords = null;
+            liveRouteDistanceKm = null;
+            lastManifestRouteKey = "";
             updateLiveSticker();
         }
 
@@ -751,6 +756,9 @@
          * Update Leaflet polyline to trace actual roads and highways using OSRM
          */
         function updateManifestRoadRoute(hubLat, hubLng, destLat, destLng, fallbackDist) {
+            const routeKey = `${destLat.toFixed(5)},${destLng.toFixed(5)}`;
+            if (routeKey === lastManifestRouteKey) return;
+            lastManifestRouteKey = routeKey;
             const reqId = ++activeRouteRequestId;
 
             // Immediate straight dashed line preview for instant feedback
@@ -787,10 +795,12 @@
                         if (mapDistEl) {
                             mapDistEl.innerText = `${roadData.distanceKm} km`;
                         }
+                        liveRouteDistanceKm = Number(roadData.distanceKm);
                         if (customPinnedCoords) {
                             customPinnedCoords.roadDistanceKm = roadData.distanceKm;
                             customPinnedCoords.durationMins = roadData.durationMins;
                         }
+                        updateLiveSticker();
                     }
                 }).catch(() => {});
             }
@@ -801,11 +811,17 @@
             const hubLat = (typeof UB_LIPA_HUB !== "undefined") ? UB_LIPA_HUB.lat : 13.9692;
             const hubLng = (typeof UB_LIPA_HUB !== "undefined") ? UB_LIPA_HUB.lng : 121.1594;
 
+            liveRouteDistanceKm = Number(dist);
+            if (isManualPin) {
+                customPinnedCoords = Object.assign({}, customPinnedCoords || {}, { lat, lng, distanceKm: dist, roadDistanceKm: null });
+            }
+
             // 1. Immediately update pin and road routing on canvas
             if (destMarker) {
                 destMarker.setLatLng([lat, lng]);
             }
             updateManifestRoadRoute(hubLat, hubLng, lat, lng, dist);
+            updateLiveSticker();
 
             const routeDistEl = document.getElementById("routeDistancePill");
             const mapDistEl = document.getElementById("mapCanvasDistLabel");
@@ -887,11 +903,12 @@
                             `).openPopup();
                         }
 
-                        // Save accurate coordinates and street details
+                        // Save accurate coordinates and street details (preserving any resolved OSRM road distance)
                         customPinnedCoords = { 
                             lat, 
                             lng, 
                             distanceKm: dist, 
+                            roadDistanceKm: customPinnedCoords && customPinnedCoords.roadDistanceKm != null ? customPinnedCoords.roadDistanceKm : null,
                             city: citySelect ? citySelect.value : finalCity, 
                             barangay: finalStreetPurok 
                         };
@@ -1153,26 +1170,35 @@
             const requiresTruck = !isCapacityInvalid && (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightVal > 15 || itemsVal > 10)));
             const vehicleReqShort = requiresTruck ? "🚚 Cargo Truck (4/6-Wheeler)" : "🏍️ Motorcycle (2-Wheeler)";
 
+            const activeCoords = customPinnedCoords || ((typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 });
+            const activeDistKm = (customPinnedCoords && (customPinnedCoords.roadDistanceKm ?? customPinnedCoords.distanceKm) != null)
+                ? Number(customPinnedCoords.roadDistanceKm ?? customPinnedCoords.distanceKm)
+                : (liveRouteDistanceKm != null
+                    ? Number(liveRouteDistanceKm)
+                    : ((typeof getDistanceFromHub === "function") ? Number(getDistanceFromHub(activeCoords.lat, activeCoords.lng)) : 1.5));
+
             const tariff = (typeof computeFreightTariff === "function")
-                ? computeFreightTariff(weightVal, requiresTruck ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)", isFragile)
-                : { isTruck: requiresTruck, baseFee: requiresTruck ? 350 : 120, includedKg: requiresTruck ? 20 : 3, ratePerExtraKg: requiresTruck ? 10 : 15, extraKg: 0, weightFee: 0, fragileFee: isFragile ? 75 : 0, totalFreight: (requiresTruck ? 350 : 120) + (isFragile ? 75 : 0) };
+                ? computeFreightTariff(weightVal, requiresTruck ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)", isFragile, activeDistKm)
+                : { isTruck: requiresTruck, baseFee: requiresTruck ? 250 : 60, includedKg: requiresTruck ? 20 : 3, includedKm: 10, ratePerExtraKg: requiresTruck ? 8 : 10, ratePerExtraKm: requiresTruck ? 12 : 5, extraKg: 0, extraKm: 0, weightFee: 0, distanceFee: 0, fragileFee: isFragile ? 50 : 0, totalFreight: (requiresTruck ? 250 : 60) + (isFragile ? 50 : 0) };
             const totalFreight = tariff.totalFreight;
             const fmtPeso = (typeof formatPeso === "function") ? formatPeso : (n => "₱" + Number(n || 0).toFixed(2));
             const prsPeso = (typeof parsePesoAmount === "function") ? parsePesoAmount : (s => parseFloat(String(s || "").replace(/[^0-9.]/g, "")) || 0);
 
             const baseFeeEl = document.getElementById("manifestBaseFee");
             const weightFeeEl = document.getElementById("manifestWeightFee");
+            const distFeeEl = document.getElementById("manifestDistanceFee");
             const fragileFeeEl = document.getElementById("manifestFragileFee");
             const totalFreightEl = document.getElementById("manifestTotalFreight");
             const freightEqEl = document.getElementById("manifestFreightEquation");
             const fragileNoticeEl = document.getElementById("manifestFragileNotice");
             if (baseFeeEl) baseFeeEl.innerText = fmtPeso(tariff.baseFee);
             if (weightFeeEl) weightFeeEl.innerText = fmtPeso(tariff.weightFee);
+            if (distFeeEl) distFeeEl.innerText = fmtPeso(tariff.distanceFee);
             if (fragileFeeEl) fragileFeeEl.innerText = isFragile ? `+${fmtPeso(tariff.fragileFee)}` : "₱0.00";
             if (totalFreightEl) totalFreightEl.innerText = fmtPeso(totalFreight);
             if (freightEqEl) {
-                const tierDesc = tariff.isTruck ? "4/6-Wheeler Base, ≤20 kg" : "2-Wheeler Base, ≤3 kg";
-                freightEqEl.innerText = `Equation: ${fmtPeso(tariff.baseFee)} (${tierDesc}) + ${fmtPeso(tariff.weightFee)} (${tariff.extraKg.toFixed(1)} extra kg × ₱${tariff.ratePerExtraKg}) + ${fmtPeso(tariff.fragileFee)} (Fragile) = ${fmtPeso(totalFreight)}`;
+                const tierDesc = tariff.isTruck ? "4/6-Wheeler Base, ≤20kg & ≤10km" : "2-Wheeler Base, ≤3kg & ≤10km";
+                freightEqEl.innerText = `Equation: ${fmtPeso(tariff.baseFee)} (${tierDesc}) + ${fmtPeso(tariff.weightFee)} (${tariff.extraKg.toFixed(1)} extra kg × ₱${tariff.ratePerExtraKg}) + ${fmtPeso(tariff.distanceFee)} (${tariff.extraKm.toFixed(1)} extra km × ₱${tariff.ratePerExtraKm}) + ${fmtPeso(tariff.fragileFee)} (Fragile) = ${fmtPeso(totalFreight)}`;
             }
             if (fragileNoticeEl) fragileNoticeEl.style.display = isFragile ? "flex" : "none";
 
@@ -1266,7 +1292,7 @@
             const stickerBannerEl = document.getElementById("stickerHandlingBanner");
             if (stickerBannerEl) {
                 if (isFragile || handlingFlags.length > 0) {
-                    const titleHtml = isFragile ? `<div class="sticker-fragile-title">⚠️ FRAGILE — HANDLE WITH CARE (+₱75)</div>` : "";
+                    const titleHtml = isFragile ? `<div class="sticker-fragile-title">⚠️ FRAGILE — HANDLE WITH CARE (+₱50)</div>` : "";
                     const pillsHtml = handlingFlags.length > 0
                         ? `<div class="sticker-flag-pills">${handlingFlags.map(f => `<span class="sticker-flag-pill">${escSticker(f)}</span>`).join("")}</div>`
                         : "";
@@ -1310,7 +1336,7 @@
                         : `Hub Shipping Paid: ${fmtPeso(totalFreight)}`;
                 } else {
                     stickerFreightEl.innerText = isFragile
-                        ? `Hub Shipping Paid: ${fmtPeso(totalFreight)} (incl. ₱75 Fragile)`
+                        ? `Hub Shipping Paid: ${fmtPeso(totalFreight)} (incl. ₱50 Fragile)`
                         : `Hub Shipping Paid: ${fmtPeso(totalFreight)}`;
                 }
             }
@@ -1452,12 +1478,20 @@
                 const vehicleRequirement = (selectedVehicleClass === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicleClass === "AUTO" && (weightKg > 15 || itemCount > 10)))
                     ? "Cargo Truck (Heavy 4/6-Wheeler)"
                     : "Motorcycle (Express 2-Wheeler)";
+
+                // STEP 4 (EARLY): RESOLVE PRECISE GPS COORDINATES AND DISTANCE FROM HUB
+                const coords = customPinnedCoords || ((typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 }); // RESOLVE LAT/LNG OBJECT
+                const dist = (customPinnedCoords && (customPinnedCoords.roadDistanceKm ?? customPinnedCoords.distanceKm) != null)
+                    ? Number(customPinnedCoords.roadDistanceKm ?? customPinnedCoords.distanceKm)
+                    : (liveRouteDistanceKm != null ? Number(liveRouteDistanceKm) : ((typeof getDistanceFromHub === "function") ? getDistanceFromHub(coords.lat, coords.lng) : 1.5)); // DISTANCE FROM HUB IN KM
+
                 const tariff = (typeof computeFreightTariff === "function")
-                    ? computeFreightTariff(weightKg, vehicleRequirement, isFragile)
-                    : { baseFee: vehicleRequirement.includes("Truck") ? 350 : 120, weightFee: 0, fragileFee: isFragile ? 75 : 0, totalFreight: (vehicleRequirement.includes("Truck") ? 350 : 120) + (isFragile ? 75 : 0) };
+                    ? computeFreightTariff(weightKg, vehicleRequirement, isFragile, dist)
+                    : { baseFee: vehicleRequirement.includes("Truck") ? 250 : 60, weightFee: 0, distanceFee: 0, fragileFee: isFragile ? 50 : 0, totalFreight: (vehicleRequirement.includes("Truck") ? 250 : 60) + (isFragile ? 50 : 0) };
                 const fragileSurcharge = tariff.fragileFee;
                 const baseShippingFee = tariff.baseFee;
                 const weightSurcharge = tariff.weightFee;
+                const distanceSurcharge = tariff.distanceFee;
                 const totalFreightFee = tariff.totalFreight;
 
                 const amount = document.getElementById("inputAmount").value.trim();                 // MERCHANT COD ITEM AMOUNT IN PESOS
@@ -1475,10 +1509,6 @@
                 if (phone.length >= 10) {
                     maskedPhone = phone.slice(0, 4) + "-***-" + phone.slice(-4);                    // MASK MIDDLE DIGITS (E.G. 0917-***-1234)
                 }
-
-                // STEP 4: RESOLVE PRECISE GPS COORDINATES AND DISTANCE FROM HUB
-                const coords = customPinnedCoords || ((typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 }); // RESOLVE LAT/LNG OBJECT
-                const dist = (customPinnedCoords && customPinnedCoords.distanceKm != null) ? customPinnedCoords.distanceKm : ((typeof getDistanceFromHub === "function") ? getDistanceFromHub(coords.lat, coords.lng) : 1.5); // DISTANCE FROM HUB IN KM
 
                 // STEP 5: ASSEMBLE COMPLETE CONSIGNMENT RECORD OBJECT
                 const parcelData = {
@@ -1500,6 +1530,7 @@
                     isFragile: isFragile,
                     fragileSurcharge: fragileSurcharge,
                     weightSurcharge: weightSurcharge,
+                    distanceSurcharge: distanceSurcharge,
                     baseShippingFee: baseShippingFee,
                     totalFreightFee: totalFreightFee,
                     shippingIncludedInCod: includeShipInCod,
@@ -1547,6 +1578,8 @@
         function resetEncoderForm() {
             document.getElementById("fullManifestForm").reset();
             customPinnedCoords = null;
+            liveRouteDistanceKm = null;
+            lastManifestRouteKey = "";
             const wEl = document.getElementById("inputWeightKg");
             const iEl = document.getElementById("inputItemCount");
             const vEl = document.getElementById("inputVehicleClass");

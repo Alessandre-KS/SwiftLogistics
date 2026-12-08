@@ -1232,23 +1232,32 @@ function recordParcelActivity(item, message, statusValue, actorOverride) {
 }
 
 // SHARED HUB FREIGHT TARIFF & CURRENCY HELPERS
-function computeFreightTariff(weightKg, vehicleRequirement, isFragile) {
+function computeFreightTariff(weightKg, vehicleRequirement, isFragile, distanceKm = 0) {
     const wt = Number.isFinite(Number(weightKg)) && Number(weightKg) > 0 ? Number(weightKg) : 2.0;
+    const dist = Number.isFinite(Number(distanceKm)) && Number(distanceKm) >= 0 ? Number(distanceKm) : 0;
     const isTruck = String(vehicleRequirement || "").toLowerCase().includes("truck") || String(vehicleRequirement || "").toLowerCase().includes("4/6");
-    const baseFee = isTruck ? 350.00 : 120.00;
+    const baseFee = isTruck ? 250.00 : 60.00;
     const includedKg = isTruck ? 20 : 3;
-    const ratePerExtraKg = isTruck ? 10.00 : 15.00;
+    const includedKm = 10;
+    const ratePerExtraKg = isTruck ? 8.00 : 10.00;
+    const ratePerExtraKm = isTruck ? 12.00 : 5.00;
     const extraKg = Math.max(0, wt - includedKg);
+    const extraKm = Math.max(0, dist - includedKm);
     const weightFee = Math.round(extraKg * ratePerExtraKg * 100) / 100;
-    const fragileFee = isFragile === true ? 75.00 : 0.00;
-    const totalFreight = Math.round((baseFee + weightFee + fragileFee) * 100) / 100;
+    const distanceFee = Math.round(extraKm * ratePerExtraKm * 100) / 100;
+    const fragileFee = isFragile === true ? 50.00 : 0.00;
+    const totalFreight = Math.round((baseFee + weightFee + distanceFee + fragileFee) * 100) / 100;
     return {
         isTruck,
         baseFee,
         includedKg,
+        includedKm,
         ratePerExtraKg,
+        ratePerExtraKm,
         extraKg: Math.round(extraKg * 10) / 10,
+        extraKm: Math.round(extraKm * 10) / 10,
         weightFee,
+        distanceFee,
         fragileFee,
         totalFreight
     };
@@ -1281,11 +1290,12 @@ async function addParcelRecord(parcelData) {
 
     // EVALUATE FRAGILE CARGO HANDLING & HUB FREIGHT TARIFF
     const isFragile = parcelData.isFragile === true;
-    const fallbackTariff = computeFreightTariff(weight, vehicleReq, isFragile);
+    const fallbackTariff = computeFreightTariff(weight, vehicleReq, isFragile, dist);
     const baseFee = parcelData.baseShippingFee != null ? Number(parcelData.baseShippingFee) : fallbackTariff.baseFee;
     const weightFee = parcelData.weightSurcharge != null ? Number(parcelData.weightSurcharge) : fallbackTariff.weightFee;
+    const distanceFee = parcelData.distanceSurcharge != null ? Number(parcelData.distanceSurcharge) : fallbackTariff.distanceFee;
     const fragileFee = isFragile ? (parcelData.fragileSurcharge != null ? Number(parcelData.fragileSurcharge) : fallbackTariff.fragileFee) : 0;
-    const totalFreight = parcelData.totalFreightFee != null ? Number(parcelData.totalFreightFee) : Math.round((baseFee + weightFee + fragileFee) * 100) / 100;
+    const totalFreight = parcelData.totalFreightFee != null ? Number(parcelData.totalFreightFee) : Math.round((baseFee + weightFee + distanceFee + fragileFee) * 100) / 100;
 
     // EVALUATE ESTIMATED DELIVERY DATE (EDD)
     const eddCalc = calculateEstimatedDeliveryDate(new Date(), parcelData.city, parcelData.barangay);
@@ -1316,8 +1326,9 @@ async function addParcelRecord(parcelData) {
         paymentStatus: parcelData.paymentStatus || ((["DEBIT", "GCASH", "MAYA", "PREPAID"].includes((parcelData.paymentMethod || "").toUpperCase())) ? "paid" : "pending_collection"), // FINANCIAL CLEARANCE STATUS
         cod: parcelData.cod || "₱0.00",                                         // CASH TO COLLECT FROM RECIPIENT IN PESOS
         isFragile: isFragile,                                                   // SPECIAL HANDLING BREAKABLE CARGO FLAG
-        fragileSurcharge: fragileFee,                                           // ₱75.00 SPECIAL HANDLING SURCHARGE
+        fragileSurcharge: fragileFee,                                           // ₱50.00 SPECIAL HANDLING SURCHARGE
         weightSurcharge: weightFee,                                             // EXTRA KG WEIGHT SURCHARGE
+        distanceSurcharge: distanceFee,                                         // EXTRA KM DISTANCE SURCHARGE
         baseShippingFee: baseFee,                                               // BASE FREIGHT DISPATCH TARIFF
         totalFreightFee: totalFreight,                                          // COMPOSITE FREIGHT TARIFF
         shippingIncludedInCod: parcelData.shippingIncludedInCod === true,       // WHETHER BUYER SHOULDERS SHIPPING IN COD
@@ -1924,7 +1935,7 @@ function renderParcelResultCard(found) {
         if (found.declaredValue) pkgParts.push(`Val: ${escapeHtml(found.declaredValue)}`);
         let pkgHtml = pkgParts.join(" &bull; ");
         if (found.isFragile) {
-            pkgHtml += ` <span class="fragile-badge-pill" style="margin-left:4px;">⚠️ FRAGILE (+₱75)</span>`;
+            pkgHtml += ` <span class="fragile-badge-pill" style="margin-left:4px;">⚠️ FRAGILE (+₱50)</span>`;
         }
         if (Array.isArray(found.handlingFlags) && found.handlingFlags.length > 0) {
             pkgHtml += found.handlingFlags.map(flag =>
@@ -2245,7 +2256,7 @@ function renderManifestTable() {
         }
 
         // FORMATTED ITEM DETAILS WITH FRAGILE SURCHARGE & WEIGHT
-        const fragileTag = p.isFragile ? `<span class="fragile-badge-pill" style="margin-left:4px;">⚠️ Fragile (+₱75)</span>` : '';
+        const fragileTag = p.isFragile ? `<span class="fragile-badge-pill" style="margin-left:4px;">⚠️ Fragile (+₱50)</span>` : '';
         const weightTag = `<div style="font-size:10px; color:var(--text-muted); margin-top:2px;">📦 ${escapeHtml(p.weightKg || 2.0)} kg &bull; ${escapeHtml(p.itemCount || 1)} pc(s)</div>`;
 
         const stageIdx = getParcelWorkflowStageIndex(statusStr);
@@ -2599,11 +2610,17 @@ function updateBookingCalculations() {
     const isMotoLimitExceeded = !isOverFleetMax && selectedVehicle === "Motorcycle (Express 2-Wheeler)" && (weight > 15 || items > 10);
     const requiresTruck = !isOverFleetMax && !isMotoLimitExceeded && (selectedVehicle === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicle === "AUTO" && (weight > 15 || items > 10)));
 
-    // 2. TARIFF CALCULATION (VEHICLE BASE + WEIGHT SURCHARGE + FRAGILE SURCHARGE)
-    const tariff = computeFreightTariff(weight, requiresTruck ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)", isFragile);
+    const city = document.getElementById("newRecipCity")?.value.trim() || "Lipa City, Batangas";
+    const bgy = document.getElementById("newRecipBarangay")?.value.trim() || "";
+    const coords = (typeof getCityCoordinates === "function") ? getCityCoordinates(city, bgy) : { lat: 13.9575, lng: 121.1633 };
+    const dist = (typeof getDistanceFromHub === "function") ? getDistanceFromHub(coords.lat, coords.lng) : 1.5;
+
+    // 2. TARIFF CALCULATION (VEHICLE BASE + WEIGHT SURCHARGE + DISTANCE SURCHARGE + FRAGILE)
+    const tariff = computeFreightTariff(weight, requiresTruck ? "Cargo Truck (Heavy 4/6-Wheeler)" : "Motorcycle (Express 2-Wheeler)", isFragile, dist);
 
     const baseEl = document.getElementById("calcBaseShippingFee");
     const weightFeeEl = document.getElementById("calcWeightSurcharge");
+    const distFeeEl = document.getElementById("calcDistanceSurcharge");
     const fragileFeeEl = document.getElementById("calcFragileSurcharge");
     const totalFreightEl = document.getElementById("calcTotalFreightFee");
     const eqEl = document.getElementById("calcFreightEquation");
@@ -2611,11 +2628,12 @@ function updateBookingCalculations() {
 
     if (baseEl) baseEl.innerText = formatPeso(tariff.baseFee);
     if (weightFeeEl) weightFeeEl.innerText = formatPeso(tariff.weightFee);
+    if (distFeeEl) distFeeEl.innerText = formatPeso(tariff.distanceFee);
     if (fragileFeeEl) fragileFeeEl.innerText = isFragile ? `+${formatPeso(tariff.fragileFee)}` : "₱0.00";
     if (totalFreightEl) totalFreightEl.innerText = formatPeso(tariff.totalFreight);
     if (eqEl) {
-        const tierLabel = tariff.isTruck ? "4/6-Wheeler Base, ≤20kg" : "2-Wheeler Base, ≤3kg";
-        eqEl.innerText = `Equation: ${formatPeso(tariff.baseFee)} (${tierLabel}) + ${formatPeso(tariff.weightFee)} (${tariff.extraKg.toFixed(1)} extra kg × ₱${tariff.ratePerExtraKg}) + ${formatPeso(tariff.fragileFee)} (Fragile) = ${formatPeso(tariff.totalFreight)}`;
+        const tierLabel = tariff.isTruck ? "4/6-Wheeler Base, ≤20kg & ≤10km" : "2-Wheeler Base, ≤3kg & ≤10km";
+        eqEl.innerText = `Equation: ${formatPeso(tariff.baseFee)} (${tierLabel}) + ${formatPeso(tariff.weightFee)} (${tariff.extraKg.toFixed(1)} extra kg × ₱${tariff.ratePerExtraKg}) + ${formatPeso(tariff.distanceFee)} (${tariff.extraKm.toFixed(1)} extra km × ₱${tariff.ratePerExtraKm}) + ${formatPeso(tariff.fragileFee)} (Fragile) = ${formatPeso(tariff.totalFreight)}`;
     }
     if (fragileNotice) fragileNotice.style.display = isFragile ? "flex" : "none";
 
@@ -2749,7 +2767,9 @@ async function handleBookParcelSubmit(e) {
     const vehicleRequirement = (selectedVehicle === "Cargo Truck (Heavy 4/6-Wheeler)" || (selectedVehicle === "AUTO" && (weight > 15 || items > 10)))
         ? "Cargo Truck (Heavy 4/6-Wheeler)"
         : "Motorcycle (Express 2-Wheeler)";
-    const tariff = computeFreightTariff(weight, vehicleRequirement, isFragile);
+    const bCoords = (typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 };
+    const bDist = (typeof getDistanceFromHub === "function") ? getDistanceFromHub(bCoords.lat, bCoords.lng) : 1.5;
+    const tariff = computeFreightTariff(weight, vehicleRequirement, isFragile, bDist);
 
     if (!name) {
         showToast("Recipient Consignee name is required.", "warning");
@@ -2774,6 +2794,7 @@ async function handleBookParcelSubmit(e) {
         isFragile,
         fragileSurcharge: tariff.fragileFee,
         weightSurcharge: tariff.weightFee,
+        distanceSurcharge: tariff.distanceFee,
         baseShippingFee: tariff.baseFee,
         totalFreightFee: tariff.totalFreight,
         weightKg: weight,
