@@ -1264,8 +1264,11 @@ function computeFreightTariff(weightKg, vehicleRequirement, isFragile, distanceK
 }
 
 function parsePesoAmount(str) {
-    const cleaned = String(str || "").replace(/[^0-9.]/g, "");
-    const num = parseFloat(cleaned);
+    const raw = String(str || "").trim();
+    if (!raw || raw.includes("-")) return 0;
+    const match = raw.replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+    if (!match) return 0;
+    const num = parseFloat(match[0]);
     return Number.isFinite(num) && num >= 0 ? num : 0;
 }
 
@@ -1281,7 +1284,9 @@ async function addParcelRecord(parcelData) {
     const coords = (parcelData.lat && parcelData.lng)                           // RESOLVE DESTINATION LATITUDE AND LONGITUDE
         ? { lat: parcelData.lat, lng: parcelData.lng }                          // USE EXPLICIT COURIER PINNED COORDINATES
         : getCityCoordinates(parcelData.city, parcelData.barangay);             // FALLBACK TO BARANGAY / CITY PRESET COORDINATES
-    const dist = getDistanceFromHub(coords.lat, coords.lng);                    // TRANSIT DISTANCE FROM UB LIPA CENTRAL HUB IN KM
+    const dist = (parcelData.distanceKm != null && Number.isFinite(Number(parcelData.distanceKm)) && Number(parcelData.distanceKm) >= 0)
+        ? Number(parcelData.distanceKm)
+        : getDistanceFromHub(coords.lat, coords.lng);                           // TRANSIT DISTANCE FROM UB LIPA CENTRAL HUB IN KM
 
     // EVALUATE WEIGHT AND CAPACITY ALLOCATION
     const weight = parseFloat(parcelData.weightKg || 2.0);
@@ -2814,7 +2819,7 @@ async function handleBookParcelSubmit(e) {
 
     // 7. CLOSE MODAL, NOTIFY OPERATOR, AND RE-RENDER MANIFEST TABLE
     closeBookParcelModal();
-    showToast(`✓ Waybill ${newRec.trackingNo} created! Est. Delivery: ${edd.formattedDate}`);
+    showToast(`✓ Waybill ${newRec.trackingNo} manifested & synced!`);
     renderManifestTable();
     quickLookup(newRec.trackingNo);
     e.target.reset();

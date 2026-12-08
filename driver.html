@@ -553,7 +553,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.12"></script>
+    <script src="app.js?v=4.9.13"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -807,6 +807,9 @@
                 activeInspectedDriver = cachedFleetCouriers.find(c => c.id === activeInspectedDriverId) || cachedFleetCouriers[0] || null;
             }
 
+            const escMgt = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+            const escJsMgt = (typeof escapeJsAttr === "function") ? escapeJsAttr : (v => String(v || "").replace(/['"\\]/g, ""));
+
             // Populate Dropdown
             const selectEl = document.getElementById("managementDriverSelect");
             if (selectEl) {
@@ -815,7 +818,7 @@
                     const isTruck = (c.vehicleType || "").toLowerCase().includes("truck");
                     const emoji = isTruck ? "🚛" : "🛵";
                     const isSelected = c.id === activeInspectedDriverId ? "selected" : "";
-                    optionsHtml += `<option value="${c.id}" ${isSelected}>${emoji} ${c.name} — ${c.activeStopsCount} Active Stop(s) (${c.vehicleType || 'Motorcycle'})</option>`;
+                    optionsHtml += `<option value="${escMgt(c.id)}" ${isSelected}>${emoji} ${escMgt(c.name)} — ${c.activeStopsCount} Active Stop(s) (${escMgt(c.vehicleType || 'Motorcycle')})</option>`;
                 });
                 selectEl.innerHTML = optionsHtml;
             }
@@ -833,10 +836,10 @@
                     const isTruck = (c.vehicleType || "").toLowerCase().includes("truck");
                     const emoji = isTruck ? "🚛" : "🛵";
                     const isActive = c.id === activeInspectedDriverId ? "active" : "";
-                    const shortName = c.name.split(" ")[0];
+                    const shortName = String(c.name || "").split(" ")[0];
                     pillsHtml += `
-                        <button type="button" class="mgt-driver-pill-btn ${isActive}" data-driver-id="${c.id}" onclick="switchInspectedDriver('${c.id}')" title="${c.name} (${c.vehicleType || 'Motorcycle'})">
-                            <span>${emoji} ${shortName}</span>
+                        <button type="button" class="mgt-driver-pill-btn ${isActive}" data-driver-id="${escMgt(c.id)}" onclick="switchInspectedDriver('${escJsMgt(c.id)}')" title="${escMgt(c.name)} (${escMgt(c.vehicleType || 'Motorcycle')})">
+                            <span>${emoji} ${escMgt(shortName)}</span>
                             <span class="mgt-driver-pill-count">${c.activeStopsCount}</span>
                         </button>
                     `;

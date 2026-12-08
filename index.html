@@ -734,7 +734,7 @@
 
             <div class="modal-body-pad" style="overflow-y: auto; font-size: 12.5px; color: #334155; line-height: 1.6; padding-right: 14px;">
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 10px 0 4px 0;">1. Scope of Courier Services & Service Levels</h4>
-                <p>SwiftLogistics provides intra-city express dispatch from Lipa Central Hub #04 and regional line-haul distribution across Batangas and Region IV-A. Local intra-city deliveries booked before 2:00 PM qualify for Same-Day Express dispatch; bookings made after 2:00 PM are guaranteed for Next-Day morning transit.</p>
+                <p>SwiftLogistics provides intra-city express dispatch from Lipa Central Hub #04 and regional line-haul distribution across Batangas and Region IV-A.</p>
 
                 <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">2. Cash on Delivery (COD) Remittances</h4>
                 <p>For COD consignments, the recipient must tender exact currency upon parcel handover. Collected funds are cleared and digitally remitted to merchant accounts within twenty-four (24) banking hours. A physical or digital receipt with unique POD token verification is required upon handover.</p>
@@ -840,7 +840,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.12"></script>
+    <script src="app.js?v=4.9.13"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)
@@ -1161,6 +1161,7 @@
 
             // 6. UPDATE RADAR ROUTE HUD BAR
             if (routeBar && routeText) {
+                const escRadar = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
                 routeBar.style.display = "flex";
                 const nextTrk = activeStops[0]?.trackingNo || "";
                 const nextDest = activeStops[0]?.barangay ? `${activeStops[0].barangay}, ${activeStops[0].city}` : (activeStops[0]?.city || "");
@@ -1170,12 +1171,13 @@
                         : `<span style="background: #064E3B; color: #A7F3D0; border: 1px solid #059669; padding: 2px 7px; border-radius: 10px; font-weight: 800; font-size: 10.5px;">✨ Optimal Sequence (~${optRes.optimizedDistanceKm} km)</span>`)
                     : `<span style="background: #334155; color: #E2E8F0; padding: 2px 7px; border-radius: 10px; font-weight: 700; font-size: 10.5px;">📋 Manifest Order</span>`;
 
+                const firstStopCust = String(activeStops[0]?.name || "").split(' ')[0];
                 routeText.innerHTML = `
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <span><strong>${d.driverName}</strong> (${d.vehicleType || 'Motorcycle'})</span>
+                        <span><strong>${escRadar(d.driverName)}</strong> (${escRadar(d.vehicleType || 'Motorcycle')})</span>
                         <span>&bull; <strong>${activeStops.length} Stops</strong> ${routeSummary}</span>
                         <span>&bull; ${optNotice}</span>
-                        <span>&bull; Next: <span style="color: #60A5FA; font-weight: 700;">${nextTrk}</span> (${activeStops[0]?.name.split(' ')[0]} - ${nextDest})</span>
+                        <span>&bull; Next: <span style="color: #60A5FA; font-weight: 700;">${escRadar(nextTrk)}</span> (${escRadar(firstStopCust)} - ${escRadar(nextDest)})</span>
                     </div>
                 `;
 

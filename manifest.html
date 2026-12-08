@@ -602,7 +602,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.12"></script>
+    <script src="app.js?v=4.9.13"></script>
 
     <script>
         // ============================================================================
@@ -1347,10 +1347,12 @@
             else if (city.includes("Malvar")) sortCode = "MAL-01-A";
             else if (city.includes("Sto. Tomas")) sortCode = "STO-03-C";
             else if (city.includes("San Jose")) sortCode = "SJO-05-A";
+            else if (city.includes("Rosario")) sortCode = "ROS-06-S";
+            else if (city.includes("Balete")) sortCode = "BAL-07-N";
             else if (city.includes("Batangas City")) sortCode = "BAT-01-M";
             document.getElementById("stickerSortCode").innerText = sortCode;
 
-            // STEP 5: CALCULATE DISTANCE FROM CENTRAL UB LIPA HUB (HAVERSINE GEOMETRY)
+            // STEP 5: CALCULATE DISTANCE FROM CENTRAL UB LIPA HUB (PRESERVE CUSTOM PIN IF SET)
             if (typeof getCityCoordinates === "function" && typeof getDistanceFromHub === "function") {
                 const coords = getCityCoordinates(city, barangay);
                 const dist = getDistanceFromHub(coords.lat, coords.lng);
@@ -1360,27 +1362,37 @@
                 const mapDestEl = document.getElementById("mapCanvasDestLabel");
                 const mapDistEl = document.getElementById("mapCanvasDistLabel");
 
-                if (routeDestEl) routeDestEl.innerText = destText;
-                if (routeDistEl) routeDistEl.innerHTML = `⚡ Distance: <strong>${dist} km</strong> from Hub`;
-                if (mapDestEl) mapDestEl.innerText = destText;
-                if (mapDistEl) mapDistEl.innerText = `${dist} km`;
+                if (customPinnedCoords) {
+                    const pinnedKmLabel = activeDistKm.toFixed(1).replace(/\.0$/, "");
+                    if (routeDistEl) {
+                        routeDistEl.innerHTML = customPinnedCoords.roadDistanceKm != null
+                            ? `🚗 Road Route: <strong>${customPinnedCoords.roadDistanceKm} km</strong>`
+                            : `🎯 Custom Pin: <strong>${pinnedKmLabel} km</strong>`;
+                    }
+                    if (mapDistEl) mapDistEl.innerText = `${pinnedKmLabel} km`;
+                } else {
+                    if (routeDestEl) routeDestEl.innerText = destText;
+                    if (routeDistEl) routeDistEl.innerHTML = `⚡ Distance: <strong>${dist} km</strong> from Hub`;
+                    if (mapDestEl) mapDestEl.innerText = destText;
+                    if (mapDistEl) mapDistEl.innerText = `${dist} km`;
 
-                // LIVE LEAFLET MAP POSITION SYNC (IF OPERATOR HAS NOT MANUALLY PINNED CUSTOM SPOT)
-                if (!customPinnedCoords && manifestMap && destMarker && routePolyline && typeof UB_LIPA_HUB !== "undefined") {
-                    const hubLat = UB_LIPA_HUB.lat;
-                    const hubLng = UB_LIPA_HUB.lng;
-                    destMarker.setLatLng([coords.lat, coords.lng]);
-                    destMarker.setPopupContent(`
-                        <div style="font-weight: 800; color: #2563EB; margin-bottom: 2px;">📍 Consignment Destination</div>
-                        <div style="font-size: 11px; color: #334155;">${escSticker(destText)}</div>
-                        <div style="font-size: 10px; color: #EA580C; font-weight: 700; margin-top: 2px;">⚡ ${dist} km from UB Lipa Hub</div>
-                        <div style="font-size: 9.5px; color: #64748B; margin-top: 2px;">(💡 Drag pin or click map to fine-tune exact drop-off spot)</div>
-                    `);
-                    updateManifestRoadRoute(hubLat, hubLng, coords.lat, coords.lng, dist);
-                    manifestMap.fitBounds([[hubLat, hubLng], [coords.lat, coords.lng]], {
-                        padding: [30, 30],
-                        maxZoom: 15
-                    });
+                    // LIVE LEAFLET MAP POSITION SYNC (IF OPERATOR HAS NOT MANUALLY PINNED CUSTOM SPOT)
+                    if (manifestMap && destMarker && routePolyline && typeof UB_LIPA_HUB !== "undefined") {
+                        const hubLat = UB_LIPA_HUB.lat;
+                        const hubLng = UB_LIPA_HUB.lng;
+                        destMarker.setLatLng([coords.lat, coords.lng]);
+                        destMarker.setPopupContent(`
+                            <div style="font-weight: 800; color: #2563EB; margin-bottom: 2px;">📍 Consignment Destination</div>
+                            <div style="font-size: 11px; color: #334155;">${escSticker(destText)}</div>
+                            <div style="font-size: 10px; color: #EA580C; font-weight: 700; margin-top: 2px;">⚡ ${dist} km from UB Lipa Hub</div>
+                            <div style="font-size: 9.5px; color: #64748B; margin-top: 2px;">(💡 Drag pin or click map to fine-tune exact drop-off spot)</div>
+                        `);
+                        updateManifestRoadRoute(hubLat, hubLng, coords.lat, coords.lng, dist);
+                        manifestMap.fitBounds([[hubLat, hubLng], [coords.lat, coords.lng]], {
+                            padding: [30, 30],
+                            maxZoom: 15
+                        });
+                    }
                 }
             }
 
