@@ -277,7 +277,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=1.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=4.8.0"></script>
+    <script src="app.js?v=4.9.0"></script>
 
     <script>
         // ============================================================================
@@ -317,6 +317,7 @@
         async function handleStep1Credentials(e) {
             if (e) e.preventDefault();                                                  // PREVENT DEFAULT PAGE RELOAD
             hideAlert();                                                                // CLEAR PREVIOUS ERROR ALERTS
+            try { localStorage.removeItem("swift_session_user"); } catch (_) {}         // REQUIRE STEP 2 TOTP BEFORE SESSION EXISTS
 
             // VARIABLES FOR EMPLOYEE PRIMARY CREDENTIAL VERIFICATION
             const staffId = document.getElementById("staffIdInput").value.trim();       // EMPLOYEE CORPORATE EMAIL OR ID
@@ -773,46 +774,16 @@
                 }
 
                 const email = gUser.email.toLowerCase().trim();
-                const staffList = (typeof getRegisteredDrivers === "function") ? await getRegisteredDrivers() : [];
+                try { localStorage.removeItem("swift_session_user"); } catch (_) {}
 
-                // Match against staff directory or default privileged accounts
-                let matched = staffList.find(s => (s.email || "").toLowerCase().trim() === email);
+                // Enforce Firestore /staff quarantine and approval checks uniformly for Google OAuth
+                const res = await signInStaff(email, "__GOOGLE_OAUTH__");
 
-                if (!matched && (email.includes("alessandre") || email === "alessandrekyle@gmail.com")) {
-                    matched = {
-                        id: "usr_alessandrekyle",
-                        name: gUser.displayName || "Alessandre Kyle E. Sanidad",
-                        email: email,
-                        role: "Management (Branch Dispatcher)",
-                        active: true,
-                        verified: true
-                    };
-                } else if (!matched && (email.includes("maewsenpai") || email === "maewsenpai@gmail.com")) {
-                    matched = {
-                        id: "usr_maewsenpai",
-                        name: gUser.displayName || "Tom Cruise",
-                        email: email,
-                        role: "Driver (Delivery Courier Rider)",
-                        vehicleType: "Motorcycle (Express 2-Wheeler)",
-                        active: true,
-                        verified: true
-                    };
-                } else if (!matched && (email === "jeff@swiftlogistics.ph" || email.includes("jeff"))) {
-                    matched = {
-                        id: "usr_jeff",
-                        name: gUser.displayName || "Jefferson L. Sanidad",
-                        email: email,
-                        role: "Owner / Operations Director",
-                        active: true,
-                        verified: true
-                    };
-                }
-
-                if (matched) {
-                    pendingUser = matched;
+                if (res && res.success && res.user) {
+                    pendingUser = res.user;
                     initiateStep2Totp(pendingUser);
                 } else {
-                    showAlert(`Google account (${email}) is not yet registered in Terminal 04 directory. Click "Register Staff" to apply for courier/dispatcher access.`);
+                    showAlert((res && res.message) || `Google account (${email}) is not yet registered in Terminal 04 directory. Click "Register Staff" to apply for courier/dispatcher access.`);
                 }
             } catch (err) {
                 console.warn("Google Sign-In Error:", err);

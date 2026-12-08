@@ -1503,7 +1503,6 @@ async function signInStaff(email, password) {
             role: "Business Owner (Administrator)",
             totpSecret: (typeof TOTP !== 'undefined' && TOTP.getSecretForEmail) ? TOTP.getSecretForEmail("jeff@swiftlogistics.ph") : "JBSWY3DPEHPK3PXP"
         };
-        localStorage.setItem("swift_session_user", JSON.stringify(user));
         return { success: true, user: user };
     }
 
@@ -1516,7 +1515,7 @@ async function signInStaff(email, password) {
                 const data = doc.data();
 
                 // CHECK FOR TRIPWIRE QUARANTINE LOCKOUT
-                if (data.status === "quarantined") {
+                if (data.status === "quarantined" || data.active === false) {
                     const reasonTxt = data.quarantineReason ? `\nReason: ${data.quarantineReason}` : "";
                     return {
                         success: false,
@@ -1569,7 +1568,6 @@ async function signInStaff(email, password) {
                     vehicleType: vehicleCategory,
                     totpSecret: totpSec
                 };
-                localStorage.setItem("swift_session_user", JSON.stringify(user));
                 return { success: true, user: user };
             }
 
@@ -1593,6 +1591,19 @@ async function signInStaff(email, password) {
     const localDirectory = getLocalStaffDirectory();
     const matched = localDirectory.find(s => (s.email || "").toLowerCase() === clean);
     if (matched) {
+        if (matched.active === false || matched.status === "quarantined") {
+            const reasonTxt = matched.quarantineReason ? `\nReason: ${matched.quarantineReason}` : "";
+            return {
+                success: false,
+                message: `Access Denied: Account quarantined by TripwireJS.${reasonTxt}\nContact Bossing Jeff to review.`
+            };
+        }
+        if (matched.status === "pending_verification" || matched.verified === false) {
+            return {
+                success: false,
+                message: "Registration Pending: Your staff account has not been approved yet. Contact Bossing Jeff on the Owner Console to verify and activate your account."
+            };
+        }
         if (matched.status === "active" || matched.verified === true) {
             const totpSec = matched.totpSecret || ((typeof TOTP !== 'undefined' && TOTP.getSecretForEmail) ? TOTP.getSecretForEmail(clean) : "JBSWY3DPEHPK3PXP");
             const isDriv = matched.role && (matched.role.toLowerCase().includes("driver") || matched.role === "rider");
@@ -1605,21 +1616,7 @@ async function signInStaff(email, password) {
                 vehicleType: vehicleCategory,
                 totpSecret: totpSec
             };
-            localStorage.setItem("swift_session_user", JSON.stringify(user));
             return { success: true, user: user };
-        }
-        if (matched.status === "pending_verification" || matched.verified === false) {
-            return {
-                success: false,
-                message: "Registration Pending: Your staff account has not been approved yet. Contact Bossing Jeff on the Owner Console to verify and activate your account."
-            };
-        }
-        if (matched.active === false || matched.status === "quarantined") {
-            const reasonTxt = matched.quarantineReason ? `\nReason: ${matched.quarantineReason}` : "";
-            return {
-                success: false,
-                message: `Access Denied: Account quarantined by TripwireJS.${reasonTxt}\nContact Bossing Jeff to review.`
-            };
         }
     }
 

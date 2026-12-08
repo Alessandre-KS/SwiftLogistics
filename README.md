@@ -27,9 +27,9 @@
 
 | Environment | Primary User | Access Endpoint | Core Capabilities |
 | :--- | :--- | :--- | :--- |
-| **🏢 Management Dispatch Desk** | Branch Dispatchers & Counter Clerks | [Launch Dispatch Desk](https://swiftlogistics-hub-9821.web.app/index.html) | • Waybill intake & consignment manifesting (`manifest.html` & `index.html`)<br>• Batch parcel assignment to motorcycle or cargo truck couriers<br>• Real-time Fleet Radar with live courier GPS coordinates & delivery corridors<br>• Dropdown transit status filtering (`All Fleet`, `Hub Sorting`, `Out for Delivery`, `Delivered`)<br>• Customer phone number masking (`0917-***-1146`) under RA 10173<br>• Interactive Leaflet map with draggable street/purok precision pinning |
-| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet (≤ 640px compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion<br>• Multi-stop Traveling Salesperson route optimization (`⚡ Recommended Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• Proof of Delivery (POD) cash collection handoff (clears `In Route Now`)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
-| **🛡️ Owner SOC Security Console** | Business Owner & System Admin | [Launch SOC Console](https://tripwirejs-capstone-9821.web.app) | • **Completely separate administrative application**<br>• Approve/reject staff registration requests & issue Google Authenticator QR passes<br>• Admin passkey-gated 2FA secret vault & staff account management<br>• Real-time query velocity gauge & synthetic honeypot decoy (`TRK-0000`)<br>• Instant cloud Firestore security rules kill-switch & pre-filled NPC 72-Hour Breach Report |
+| **🏢 Management Dispatch Desk** | Branch Dispatchers & Counter Clerks | [Launch Dispatch Desk](https://swiftlogistics-hub-9821.web.app/index.html) | • Waybill intake & consignment manifesting (`manifest.html` & `index.html`)<br>• Batch parcel assignment (and unassignment) to motorcycle or cargo truck couriers<br>• Real-time Fleet Radar with live courier GPS coordinates & delivery corridors<br>• Live Proof of Delivery (POD) photo lightbox (`📷 Evidence` in Delivered History & live Waybill cards)<br>• Customer phone number masking (`0917-***-1146`) under RA 10173<br>• Interactive Leaflet map with draggable street/purok precision pinning |
+| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet (≤ 640px compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion<br>• Multi-stop Hybrid TSP route optimization (`⚡ Recommended Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• **Camera Photo POD Evidence** (live `getUserMedia` rear camera or file/native cam upload, 640px watermarked JPEG synced to Firestore)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
+| **🛡️ Owner SOC Security Console** | Business Owner & System Admin | [Launch SOC Console](https://tripwirejs-capstone-9821.web.app) | • **Auth-gated isolated administrative application** (`#socAuthGateOverlay` + `🔒 Lock SOC`)<br>• Approve/reject staff registration requests & issue Google Authenticator QR passes<br>• Admin passkey-gated 2FA secret vault & staff account management<br>• Real-time query velocity gauge & synthetic honeypot decoy (`TRK-0000`)<br>• **Per-account quarantine & selective Admin re-activation** (`quarantinedAccounts` map — restore individual accounts or all at once) & NPC 72-Hour Breach Report |
 
 ---
 
@@ -54,23 +54,23 @@ flowchart TD
     subgraph S3["3. Dispatch Operations & Route Optimization"]
         C1 --> D1["Manifest Waybills at Counter<br/>(Cargo weight, capacity check, fragile handling)"]
         D1 --> D2["Batch Assign Parcels to Active Couriers"]
-        D2 --> D3["TSP Route Optimization Engine<br/>(Greedy Nearest-Neighbor Shortest Path)"]
+        D2 --> D3["Hybrid TSP Route Optimization Engine<br/>(Exact 2-8 Stops; NN + 2-Opt 9+)"]
     end
 
     subgraph S4["4. Driver Field Delivery Execution"]
         D3 --> E1["🛵 Driver Run-Sheet<br/>(Initial: Unstarted)"]
         E1 -->|Only Action Available| E2["🚀 Tap 'START DELIVERY'"]
         E2 --> E3["Status: ⚡ In Progress & 🛵 In Route Now<br/>(Unlocks Directions, Attempt & Mark Delivered)"]
-        E3 -->|Success| E4["✓ Confirm Delivery & POD<br/>(Collect Cash, Remit to Hub, In Route Cleared)"]
+        E3 -->|Success| E4["📸 Camera Photo POD & COD<br/>(640px Watermarked JPEG → Firestore, In Route Cleared)"]
         E3 -->|Failed| E5["🔄 Log Delivery Attempt (1-3)<br/>(Reason: Customer Unavailable, Gate Closed)"]
         E5 -- Exceeds 3 Attempts --> E6["⚠️ Return to Lipa Central Hub Workflow"]
     end
 
-    subgraph S5["5. Separate Admin SOC (TripwireJS)"]
+    subgraph S5["5. Separate Auth-Gated Admin SOC (TripwireJS)"]
         C1 & C2 -.->|Monitored by TripwireJS| F1["Layer-7 Telemetry Sentry"]
         F1 --> F2{"Velocity > 30 req/5s OR Decoy 'TRK-0000'"}
-        F2 -- Intrusion Detected --> F3["⚡ Sub-18ms Session Revocation & Cloud Kill-Switch"]
-        F3 --> F4["Owner SOC Incident Alert & NPC 72h Forensic Log"]
+        F2 -- Intrusion Detected --> F3["⚡ Per-Account Sub-18ms Quarantine (No Client Re-arm)"]
+        F3 --> F4["Owner SOC Auth Gate → Select Account to Re-activate & NPC 72h Log"]
     end
 ```
 
@@ -82,24 +82,24 @@ flowchart TD
 Field couriers can never accidentally complete a delivery prior to starting the run:
 * **Stage 1 (Unstarted Consignment)**: When assigned, run-sheet cards render **only** `🚀 START DELIVERY` and `🏠 Directions`. Neither `✓ Mark Delivered` nor `🔄 Attempt` is visible or accessible.
 * **Stage 2 (In Transit)**: Tapping `🚀 START DELIVERY` begins transit (`deliveryStarted = true`), updating the card to `⚡ In Progress` and `🛵 In Route Now`. This unlocks `🏠 Directions`, `🔄 Attempt`, and `✓ Mark Delivered`.
-* **Stage 3 (Delivery Hand-off & Cash Collection)**: The courier confirms cash collected, records the recipient name, and logs delivery proof. The `🛵 In Route Now` badge is immediately cleared, and status transitions to `✓ Remitted to Lipa Branch Counter`.
+* **Stage 3 (Camera Photo POD & Cash Collection)**: The courier captures or uploads a required **Photo Proof of Delivery (POD)**, confirms cash collected, records recipient name and remarks, and submits. `<canvas>` scales the photo to max 640px JPEG, stamps a forensic `TRK-XXXX • timestamp • Branch #04 POD` banner, and stores it on `/parcels/{trackingNo}` in Cloud Firestore (`localStorage` strips photos locally if browser quota fills). The `🛵 In Route Now` badge clears immediately, and both Management (`📷 Evidence`) and Driver cards gain a live POD photo lightbox.
 
-### 2. Multi-Stop Traveling Salesperson Route Optimization
-* For couriers carrying multiple parcels, the system executes an automated **Traveling Salesperson algorithm** (greedy nearest-neighbor shortest-path optimization) anchored at Lipa Central Hub (`13.9692° N, 121.1594° E`) or the courier's live broadcasted coordinates.
+### 2. Multi-Stop Hybrid Traveling Salesperson Route Optimization
+* For couriers carrying multiple parcels, the system executes an automated **Hybrid TSP algorithm** (exact permutation check for 2–8 stops; nearest-neighbor + 2-Opt improvement for 9+ stops) anchored at Lipa Central Hub (`13.9692° N, 121.1594° E`) or the courier's live broadcasted coordinates.
 * Sequences delivery waypoints to minimize driving distance, flags `⚡ Recommended Stop #1`, and provides turn-by-turn road geometry routing via OSRM.
 
 ### 3. Management Fleet Radar & Dispatch Desk (Management)
 * **Consignment Intake & Manifesting**: Branch clerks book shipments with automatic authenticated clerk session binding, calculate freight fees, verify weight/item capacity constraints (`50 kg / 15 pieces max`, `25 kg` motorcycle threshold), and apply fragile surcharges (`+₱75.00`).
-* **Batch Multi-Consignment Dispatch**: One-click assignment of queued parcels to motorcycle or truck couriers.
-* **Live Fleet Radar**: Real-time Leaflet.js radar displaying couriers' active GPS positions and route corridors.
+* **Batch Multi-Consignment Dispatch**: One-click assignment (and status-modal unassignment) of queued parcels to motorcycle or truck couriers.
+* **Live Fleet Radar & POD Evidence Sync**: Real-time Leaflet.js radar displaying active GPS positions and route corridors, plus instant Waybill card & `📷 Evidence` lightbox updates when drivers upload delivery photos.
 * **Read-Only Courier Fleet Monitor**: Dispatchers can open any courier's active run-sheet in read-only mode (`👁️ Monitoring Run`) to inspect live stops, waypoints, and cash collections without operational control buttons.
 
-### 4. Separate Admin SOC & Autonomous Cyber Defense (TripwireJS)
-* **Isolated Administrative Domain**: The admin security console is decoupled from the main logistics app and hosted at `https://tripwirejs-capstone-9821.web.app`.
-* **RFC 6238 TOTP Engine**: Web Crypto API TOTP with Google Authenticator verification.
-* **3-Strike OTP Lockout Guard**: Restricts failed passkey attempts to 3 consecutive tries before enforcing a temporary account lockout.
-* **Honeypot Decoy (`TRK-0000`)**: Traps automated bot crawlers traversing tracking numbers.
-* **Sub-18ms Session Revocation**: Kills compromised sessions instantaneously and activates declarative Firestore security rules to quarantine malicious accounts worldwide.
+### 4. Separate Auth-Gated Admin SOC & Per-Account Cyber Defense (TripwireJS)
+* **Auth-Gated Isolated Administrative Domain**: Hosted separately at `https://tripwirejs-capstone-9821.web.app` and protected by `#socAuthGateOverlay` (plus `🔒 Lock SOC`) so Firestore staff/telemetry listeners stay dormant until the Administrator signs in.
+* **Strict 2-Stage Worker MFA + Google OAuth Quarantine Check**: `login.html` never writes `swift_session_user` before Step 2 RFC 6238 TOTP verification passes, and Google Sign-In passes through `signInStaff()` so quarantined accounts are blocked consistently.
+* **3-Strike OTP Lockout Guard**: Restricts failed TOTP guesses to 3 consecutive tries before enforcing a 30-second lockout.
+* **Honeypot Decoy (`TRK-0000`) & Per-Account Containment**: Traps automated bot crawlers and >30 req/5s scraping bursts, writing individual blocked sessions into `system_status/tripwire.quarantinedAccounts` and `/staff/{uid}` with zero client-side Re-arm button.
+* **Selective Admin Re-Activation**: When multiple accounts are quarantined, Bossing Jeff chooses exactly which individual account (`✓ Re-activate`) or `Re-activate All` to restore without unlocking other compromised terminals.
 
 ---
 
@@ -120,7 +120,7 @@ All three isolated environments synchronize asynchronously in real time through 
 * **OSRM (Open Source Routing Machine)** — REST routing API (`router.project-osrm.org/route/v1/driving/...`) returning GeoJSON road-network driving paths so Leaflet renders street-following delivery routes.
 * **Google Maps Directions (URL Deep Linking)** — HTTPS deep-link handoff (`google.com/maps/dir/?api=1...`) launching native single-stop or multi-waypoint turn-by-turn navigation from `driver.html`.
 * **RFC 6238 Authenticator Ecosystem (Web Crypto API + QR Server API)** — Separates **One-Time Enrollment** in the Admin SOC (`api.qrserver.com` rendering `otpauth://totp/` QR passes for Google Authenticator, Microsoft Authenticator, Authy, and Apple Keychain) from **Login Verification** on `login.html` (`window.crypto.subtle` HMAC-SHA1 in `totp.js` with ±30s clock-drift tolerance and 3-strike lockout).
-* **HTML5 Geolocation API** — Native browser GPS interface (`navigator.geolocation.watchPosition`) streaming live courier coordinates from mobile devices without external GPS hardware.
+* **HTML5 Geolocation & MediaDevices Camera / Canvas APIs** — Native browser GPS (`navigator.geolocation.watchPosition`) streaming live courier coordinates without external GPS hardware, paired with `navigator.mediaDevices.getUserMedia` + `<input type="file" accept="image/*">` + `<canvas>` compression/watermarking for ₱0.00 photo Proof of Delivery.
 
 ---
 
@@ -185,17 +185,17 @@ npx serve .
    - Observe the greedy nearest-neighbor TSP algorithm reordering stops for shortest total distance (`⚡ Recommended Stop #1`).
    - Show live courier GPS markers on the interactive Leaflet **Fleet Radar**.
 
-4. **Step 4: Driver Transit & Strict Delivery Lifecycle (1 min)**:
+4. **Step 4: Driver Transit & Camera Photo POD (1 min)**:
    - Switch to `driver.html` (mobile view).
    - Point out that `Mark Delivered` is initially locked. Tap `🚀 START DELIVERY` to initiate transit.
    - Open **House Directions** to view landmark wayfinding cues.
-   - Complete the delivery via **"Confirm Delivery & POD"**, collect COD, and observe `In Route Now` clearing cleanly.
+   - Complete delivery via **"Confirm Delivery & POD"** by capturing/uploading a live **Camera POD photo** (640px watermarked JPEG), watch `In Route Now` clear cleanly, and click `📷 Evidence` back on Management's Dispatch Desk.
    - Switch to management mode (`driver.html?mode=monitor`) to show read-only oversight (`👁️ Monitoring Run`).
 
-5. **Step 5: TripwireJS Automated Cyber Defense at Isolated Admin SOC (1 min)**:
-   - On the Dispatch Desk, execute a rapid query burst (>30 requests in 5 seconds) or query honeypot decoy `TRK-0000`.
-   - Observe instant session termination in under 18 milliseconds (`🚫 Session Terminated by TripwireJS`).
-   - Switch to the **Owner SOC Console** (`TripwireJS/index.html`): display the alert banner, cloud quarantine status, and pre-filled NPC 72-Hour Breach Forensic Report.
+5. **Step 5: Auth-Gated TripwireJS Admin SOC & Selective Restore (1 min)**:
+   - On the Dispatch Desk, trigger a rapid query burst (>30 requests in 5 seconds) or decoy `TRK-0000`.
+   - Observe sub-18ms per-account lockout with **zero client self-rearm button**.
+   - Sign into the **Auth-Gated Owner SOC Console** (`https://tripwirejs-capstone-9821.web.app`): inspect blocked accounts, selectively **✓ Re-activate** individual quarantined accounts, and preview the pre-filled NPC 72-Hour Breach Forensic Report.
 
 ---
 
