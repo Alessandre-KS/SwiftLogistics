@@ -116,10 +116,49 @@
     gap: 12px;
 }
 
+/* THREE-COLUMN FORM ROW */
+.form-grid-3col {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
 @media (max-width: 580px) {
-    .form-grid-2col {
+    .form-grid-2col,
+    .form-grid-3col {
         grid-template-columns: 1fr;
     }
+}
+
+/* SPECIAL HANDLING FLAG CHIPS */
+.handling-flags-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.handling-flag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 6px;
+    background: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+}
+
+.handling-flag-chip:has(input:checked),
+.handling-flag-chip.active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
 }
 
 
@@ -353,6 +392,43 @@
     margin-top: 18px;
 }
 
+/* THERMAL STICKER FRAGILE & HANDLING BANNER */
+.sticker-handling-banner {
+    display: none;
+    background: #FEF2F2;
+    border: 2px solid #DC2626;
+    border-radius: 4px;
+    padding: 5px 8px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.sticker-fragile-title {
+    font-size: 12px;
+    font-weight: 900;
+    color: #DC2626;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.sticker-flag-pills {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.sticker-flag-pill {
+    font-size: 9px;
+    font-weight: 800;
+    background: #0F172A;
+    color: #FFFFFF;
+    padding: 2px 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
+}
+
 
 /* ==========================================================================
    SECTION 4: PRINT STYLESHEET FOR THERMAL PRINTERS & WAYBILL STICKERS
@@ -378,6 +454,16 @@
         box-shadow: none;
         margin: 0;
         padding: 12px;
+    }
+
+    .sticker-handling-banner {
+        border: 2px solid #000000;
+        background: #FFFFFF;
+        color: #000000;
+    }
+
+    .sticker-fragile-title {
+        color: #000000;
     }
 
     .no-print {

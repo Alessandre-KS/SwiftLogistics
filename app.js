@@ -1285,10 +1285,15 @@ async function addParcelRecord(parcelData) {
         totalFreightFee: totalFreight,                                          // COMPOSITE FREIGHT TARIFF
         weightKg: weight,                                                       // CONSIGNMENT WEIGHT IN KILOGRAMS
         itemCount: items,                                                       // NUMBER OF PIECES IN PACKAGE
+        packagingType: parcelData.packagingType || "Std Courier Pouch",         // PARCEL PACKAGING PROFILE
+        dimensionsCm: parcelData.dimensionsCm || "",                            // PACKAGE DIMENSIONS IN CM
+        declaredValue: parcelData.declaredValue || "",                          // DECLARED CARGO VALUE
+        handlingFlags: Array.isArray(parcelData.handlingFlags) ? parcelData.handlingFlags : [], // SPECIAL HANDLING TAGS
         vehicleRequirement: vehicleReq,                                         // VEHICLE ALLOCATION CLASS (MOTORCYCLE OR VAN)
         estimatedDeliveryDate: edd,                                             // ESTIMATED DELIVERY DATE (EDD)
         estimatedDeliverySla: eddSla,                                           // SERVICE LEVEL SLA COMMITMENT
         verificationCode: vCode,                                                // SCANNABLE POD DELIVERY VERIFICATION TOKEN
+        paymentRef: parcelData.paymentRef || null,                              // DIGITAL PAYMENT TRANSACTION REFERENCE
         bookedByUid: parcelData.bookedByUid || "",                              // LOGGED-IN OPERATOR ACCOUNT IDENTIFIER
         bookedByName: parcelData.bookedByName || "",                            // OPERATOR USERNAME
         bookedByEmail: parcelData.bookedByEmail || "",                          // OPERATOR AUTHENTICATED EMAIL
@@ -1871,7 +1876,25 @@ function renderParcelResultCard(found) {
     if (found.landmarks) displayLoc += ` (Note: ${found.landmarks})`;
     if (elCity) elCity.innerText = displayLoc;
 
-    if (elPkg) elPkg.innerText = found.package;
+    if (elPkg) {
+        const pkgParts = [escapeHtml(found.package || "Standard Courier Package")];
+        const wtVal = found.weightKg != null ? `${escapeHtml(found.weightKg)} kg` : "2.0 kg";
+        const pcVal = `${escapeHtml(found.itemCount || 1)} pc(s)`;
+        pkgParts.push(`${wtVal} &bull; ${pcVal}`);
+        if (found.packagingType) pkgParts.push(escapeHtml(found.packagingType));
+        if (found.dimensionsCm) pkgParts.push(`${escapeHtml(found.dimensionsCm)} cm`);
+        if (found.declaredValue) pkgParts.push(`Val: ${escapeHtml(found.declaredValue)}`);
+        let pkgHtml = pkgParts.join(" &bull; ");
+        if (found.isFragile) {
+            pkgHtml += ` <span class="fragile-badge-pill" style="margin-left:4px;">⚠️ FRAGILE (+₱75)</span>`;
+        }
+        if (Array.isArray(found.handlingFlags) && found.handlingFlags.length > 0) {
+            pkgHtml += found.handlingFlags.map(flag =>
+                ` <span style="font-size:10px; font-weight:800; background:#0F172A; color:#FFFFFF; padding:1px 6px; border-radius:4px; margin-left:3px;">${escapeHtml(flag)}</span>`
+            ).join("");
+        }
+        elPkg.innerHTML = pkgHtml;
+    }
     const pmLabel = (found.paymentMethod || "COD").toUpperCase();
     if (elCod) elCod.innerText = `${pmLabel}: ${found.cod}`;
     if (elBadge) elBadge.innerText = found.status;

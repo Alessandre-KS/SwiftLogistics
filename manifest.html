@@ -12,7 +12,7 @@
          ==================================================================== -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <!-- DEDICATED CONSIGNMENT MANIFEST & WAYBILL STYLESHEET -->
-    <link rel="stylesheet" href="manifest.css?v=1.0.0">
+    <link rel="stylesheet" href="manifest.css?v=1.1.0">
 </head>
 <body class="courier-body" style="background: #F1F5F9;">
 
@@ -85,9 +85,30 @@
                 <div class="encoder-card-body">
                     <form id="fullManifestForm" onsubmit="handleFullManifestSubmit(event)">
 
-                        <!-- SECTION 1: RECIPIENT CONSIGNEE -->
+                        <!-- SECTION 1: SENDER / SHIPPER & RECIPIENT CONSIGNEE -->
                         <div class="form-section-title">
-                            1. Recipient Consignee Information
+                            1. Sender &amp; Recipient Consignee Information
+                        </div>
+
+                        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                                <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #475569; letter-spacing: 0.5px;">
+                                    🔒 Authenticated Dispatch Clerk &amp; Sender / Merchant
+                                </span>
+                                <span id="manifestSenderBadge" style="font-size: 11px; color: #1E293B; font-weight: 700;">
+                                    Bossing Jeff &bull; Branch #04 Lipa Central Hub
+                                </span>
+                            </div>
+                            <div class="form-grid-2col">
+                                <div class="form-group-row" style="margin: 0;">
+                                    <label class="form-label-custom">Sender / Merchant Name</label>
+                                    <input type="text" id="inputSenderName" class="form-input-custom" placeholder="Leave blank to use active hub account" oninput="updateLiveSticker()">
+                                </div>
+                                <div class="form-group-row" style="margin: 0;">
+                                    <label class="form-label-custom">Sender Contact Number</label>
+                                    <input type="text" id="inputSenderPhone" class="form-input-custom font-mono" placeholder="e.g. 0917-555-0199" oninput="updateLiveSticker()">
+                                </div>
+                            </div>
                         </div>
 
                         <div class="form-grid-2col">
@@ -192,8 +213,11 @@
                         </div>
 
                         <!-- SECTION 3: PARCEL SPECIFICATIONS -->
-                        <div class="form-section-title">
-                            3. Parcel Contents & Specs
+                        <div class="form-section-title" style="justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+                            <span>3. Parcel Contents, Weight &amp; Handling Specs</span>
+                            <span id="manifestCapacityBadge" class="capacity-badge-pill capacity-ok">
+                                🛵 Motorcycle Courier Capacity OK (2.0 kg / 25 kg max)
+                            </span>
                         </div>
 
                         <div class="form-grid-2col">
@@ -204,13 +228,88 @@
 
                             <div class="form-group-row">
                                 <label class="form-label-custom">Package Category</label>
-                                <select id="inputPackageCategory" class="form-input-custom" onchange="updateLiveSticker()">
-                                    <option value="Electronics & Gadgets">Electronics & Gadgets</option>
-                                    <option value="Fashion & Apparel">Fashion & Apparel</option>
-                                    <option value="School & Office Documents">School & Office Documents</option>
-                                    <option value="Fragile & Glassware">Fragile & Glassware</option>
-                                    <option value="Perishable & Goods">Perishable & Goods</option>
+                                <select id="inputPackageCategory" class="form-input-custom" onchange="onPackageCategoryChange()">
+                                    <option value="Electronics & Gadgets">Electronics &amp; Gadgets</option>
+                                    <option value="Fashion & Apparel">Fashion &amp; Apparel</option>
+                                    <option value="School & Office Documents">School &amp; Office Documents</option>
+                                    <option value="Fragile & Glassware">Fragile &amp; Glassware</option>
+                                    <option value="Perishable & Goods">Perishable &amp; Goods</option>
                                 </select>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-3col">
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Weight in kg (Max 50kg) *</label>
+                                <input type="number" id="inputWeightKg" class="form-input-custom font-mono" value="2.0" min="0.1" max="50" step="0.1" required oninput="updateLiveSticker()">
+                            </div>
+
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Item Pieces (Max 15) *</label>
+                                <input type="number" id="inputItemCount" class="form-input-custom font-mono" value="1" min="1" max="15" step="1" required oninput="updateLiveSticker()">
+                            </div>
+
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Packaging Type *</label>
+                                <select id="inputPackagingType" class="form-input-custom" onchange="updateLiveSticker()">
+                                    <option value="Std Courier Pouch">Std Courier Pouch</option>
+                                    <option value="Small Box (S)">Small Box (S)</option>
+                                    <option value="Medium Box (M)">Medium Box (M)</option>
+                                    <option value="Large Box (L)">Large Box (L)</option>
+                                    <option value="Bubble-Wrapped Crate / Custom">Bubble-Wrapped Crate / Custom</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2col">
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Dimensions L &times; W &times; H (cm)</label>
+                                <input type="text" id="inputDimensionsCm" class="form-input-custom font-mono" placeholder="e.g. 30 x 20 x 15" oninput="updateLiveSticker()">
+                            </div>
+
+                            <div class="form-group-row">
+                                <label class="form-label-custom">Declared Cargo Value (₱)</label>
+                                <input type="text" id="inputDeclaredValue" class="form-input-custom font-mono" placeholder="e.g. ₱2,500.00" oninput="updateLiveSticker()">
+                            </div>
+                        </div>
+
+                        <div id="manifestCapacityNotice" class="capacity-meter-box" style="display: none; font-size: 11.5px; color: #991B1B; background: #FEF2F2; border-color: #FECACA; margin-bottom: 12px;"></div>
+
+                        <!-- FRAGILE & SPECIAL HANDLING BOX -->
+                        <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: #92400E;">
+                                <input type="checkbox" id="inputIsFragile" onchange="updateLiveSticker()" style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer;">
+                                <span>⚠️ Contains Breakable / Fragile Items (+₱75.00 Special Handling Surcharge)</span>
+                            </label>
+
+                            <div id="manifestFragileNotice" class="fragile-notice-box" style="display: none;">
+                                <span>🛡️</span>
+                                <span><strong>Fragile Protection Protocol:</strong> Package will be flagged for bubble wrap, dual-walled shock insulation, and top-rack courier vehicle stowage.</span>
+                            </div>
+
+                            <div class="handling-flags-grid">
+                                <label class="handling-flag-chip">
+                                    <input type="checkbox" id="flagThisSideUp" value="This Side Up" onchange="updateLiveSticker()" style="accent-color: #EA580C;">
+                                    <span>⬆️ This Side Up</span>
+                                </label>
+                                <label class="handling-flag-chip">
+                                    <input type="checkbox" id="flagKeepDry" value="Keep Dry" onchange="updateLiveSticker()" style="accent-color: #EA580C;">
+                                    <span>💧 Keep Dry</span>
+                                </label>
+                                <label class="handling-flag-chip">
+                                    <input type="checkbox" id="flagPerishable" value="Perishable" onchange="updateLiveSticker()" style="accent-color: #EA580C;">
+                                    <span>❄️ Perishable</span>
+                                </label>
+                                <label class="handling-flag-chip">
+                                    <input type="checkbox" id="flagHighValue" value="High Value / Tamper Seal" onchange="updateLiveSticker()" style="accent-color: #EA580C;">
+                                    <span>🔒 High Value</span>
+                                </label>
+                            </div>
+
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #FCD34D; font-size: 11.5px;">
+                                <span>Base Freight: <strong id="manifestBaseFee">₱120.00</strong></span>
+                                <span>Fragile Fee: <strong id="manifestFragileFee" style="color: #B45309;">₱0.00</strong></span>
+                                <span>Total Freight Tariff: <strong id="manifestTotalFreight" style="color: #EA580C; font-size: 13.5px;">₱120.00</strong></span>
                             </div>
                         </div>
 
@@ -247,6 +346,19 @@
                                 <label class="form-label-custom">Payment Reference (For Debit/GCash)</label>
                                 <input type="text" id="inputPayRef" class="form-input-custom font-mono" placeholder="e.g. REF-9821481" oninput="updateLiveSticker()">
                             </div>
+                        </div>
+
+                        <!-- SECTION 5: TERMS & CONDITIONS AGREEMENT -->
+                        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; margin-top: 14px;">
+                            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; color: #334155; line-height: 1.45;">
+                                <input type="checkbox" id="inputAgreeTerms" checked style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer; margin-top: 2px;">
+                                <span>
+                                    I have read and agree to the <strong>SwiftLogistics Consignment Terms &amp; Conditions</strong> covering Standard Freight, Cash on Delivery (COD) remittances, Fragile Handling (+₱75.00), Capacity limits, and maximum 3 delivery attempts.
+                                    <a href="#" onclick="openManifestTermsModal(event)" style="color: #2563EB; font-weight: 700; text-decoration: underline; margin-left: 4px;">
+                                        [Read Full Terms &amp; Conditions]
+                                    </a>
+                                </span>
+                            </label>
                         </div>
 
                         <!-- SUBMISSION BUTTONS -->
@@ -320,12 +432,18 @@
                         <div class="sticker-tracking-no" id="stickerTracking">TRK-1031</div>
                     </div>
 
+                    <!-- FRAGILE & SPECIAL HANDLING WARNING BANNER -->
+                    <div id="stickerHandlingBanner" class="sticker-handling-banner"></div>
+
                     <!-- RECIPIENT BOX -->
                     <div class="sticker-section">
                         <div class="sticker-section-header">
                             SHIP TO / CONSIGNEE
                         </div>
                         <div class="sticker-section-body">
+                            <div id="stickerSender" style="font-size: 10px; font-weight: 700; color: #475569; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed #CBD5E1;">
+                                FROM: Bossing Jeff &bull; Branch #04 Lipa Hub
+                            </div>
                             <div class="sticker-recipient-name" id="stickerName">Maria Clara De Los Santos</div>
                             <div class="font-mono" style="font-size: 11px; font-weight: 700; color: #475569;" id="stickerPhone">
                                 0917-***-4567 (RA 10173 Masked)
@@ -349,14 +467,16 @@
                         <div class="sticker-section-header">
                             PACKAGE INFORMATION
                         </div>
-                        <div class="sticker-section-body" style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="sticker-section-body" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                             <div>
-                                <strong id="stickerDesc">Electronics & Computer Peripherals</strong>
-                                <div style="font-size: 10.5px; color: #64748B;" id="stickerCategory">Category: Electronics & Gadgets</div>
+                                <strong id="stickerDesc">Electronics &amp; Computer Peripherals</strong>
+                                <div style="font-size: 10.5px; color: #64748B;" id="stickerCategory">Category: Electronics &amp; Gadgets</div>
+                                <div style="font-size: 10px; color: #475569; margin-top: 2px;" id="stickerDimensionsVal"></div>
                             </div>
-                            <div style="text-align: right; font-size: 11px; font-weight: 700; color: #0F172A;">
-                                Std Courier Pouch<br>
-                                <span style="font-size: 10px; color: #64748B;">Weight: 0.8 kg</span>
+                            <div style="text-align: right; font-size: 11px; font-weight: 700; color: #0F172A; flex-shrink: 0;">
+                                <div id="stickerPackaging">Std Courier Pouch</div>
+                                <div id="stickerWeightPieces" style="font-size: 10px; color: #475569;">Weight: 2.0 kg &bull; 1 pc(s)</div>
+                                <div id="stickerVehicleClass" style="font-size: 9.5px; font-weight: 800; color: #0369A1;">🛵 Motorcycle</div>
                             </div>
                         </div>
                     </div>
@@ -368,6 +488,9 @@
                             <div class="sticker-pay-amount" id="stickerPayAmount">₱1,250.00</div>
                             <div style="font-size: 9px; font-weight: 700; color: #B45309; margin-top: 2px;" id="stickerPayStatus">
                                 COLLECT FROM RECIPIENT
+                            </div>
+                            <div style="font-size: 8.5px; font-weight: 700; color: #64748B; margin-top: 2px;" id="stickerFreightLine">
+                                Freight: ₱120.00
                             </div>
                         </div>
 
@@ -403,6 +526,43 @@
 
     </div>
 
+    <!-- TERMS AND CONDITIONS MODAL -->
+    <div id="manifestTermsModal" class="modal-overlay hidden no-print" style="display: none;" onclick="if(event.target===this) closeManifestTermsModal();">
+        <div class="modal-content-card" style="max-width: 680px; max-height: 85vh; display: flex; flex-direction: column;">
+            <div class="modal-header-bar">
+                <div>
+                    <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: var(--text-title);">SwiftLogistics Terms &amp; Conditions</h3>
+                    <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Standard Freight &amp; Consignment Transit Policies</p>
+                </div>
+                <button type="button" class="btn-courier-sm btn-courier-outline" onclick="closeManifestTermsModal()">&times;</button>
+            </div>
+
+            <div class="modal-body-pad" style="overflow-y: auto; font-size: 12.5px; color: #334155; line-height: 1.6; padding-right: 14px;">
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 10px 0 4px 0;">1. Scope of Courier Services &amp; Service Levels</h4>
+                <p>SwiftLogistics provides intra-city express dispatch from Lipa Central Hub #04 and regional line-haul distribution across Batangas and Region IV-A.</p>
+
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">2. Cash on Delivery (COD) Remittances</h4>
+                <p>For COD consignments, the recipient must tender exact currency upon parcel handover. Collected funds are cleared and remitted within twenty-four (24) banking hours with live camera Proof of Delivery evidence.</p>
+
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">3. Fragile &amp; Breakable Item Special Handling</h4>
+                <p>Consignments containing glassware, ceramics, liquid containers, delicate electronics, or precision instruments must be declared as Fragile. A non-refundable ₱75.00 Special Handling Surcharge applies. Senders must ensure dual-walled corrugated outer boxing and shock-absorbent cushioning.</p>
+
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">4. Weight &amp; Cargo Capacity Limits</h4>
+                <p>Standard motorcycle courier dispatch enforces a maximum weight limit of 25.0 kg. Shipments between 25.1 kg and 50.0 kg (or up to 15 items) automatically require Cargo Van / Light Truck dispatch. Single consignments exceeding 50.0 kg or 15 items must be split into separate waybills.</p>
+
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">5. Delivery Attempt Limits &amp; Return to Hub</h4>
+                <p>SwiftLogistics couriers execute a maximum of three (3) legitimate delivery attempts. If delivery fails on all three attempts due to recipient unavailability, incorrect destination, or refusal, the consignment is returned to Lipa Central Hub for sender reclaim.</p>
+
+                <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 14px 0 4px 0;">6. Claims &amp; Loss Liability</h4>
+                <p>Claims for damaged or missing contents must be filed within forty-eight (48) hours of delivery completion using the waybill tracking record and delivery evidence.</p>
+            </div>
+
+            <div class="modal-footer-bar" style="border-top: 1px solid var(--border-subtle); padding: 12px 18px; display: flex; justify-content: flex-end;">
+                <button type="button" class="btn-courier-primary" onclick="closeManifestTermsModal()">Accept &amp; Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- TOAST NOTIFICATION -->
     <div id="friendlyToast" class="toast hidden" style="display: none;"></div>
 
@@ -419,7 +579,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.8"></script>
+    <script src="app.js?v=4.9.9"></script>
 
     <script>
         // ============================================================================
@@ -459,10 +619,18 @@
             const trkSticker = document.getElementById("stickerTracking");
             if (trkSticker) trkSticker.innerText = autoTrackingNo;
 
-            // STEP 2: DISPLAY ACTIVE DISPATCHER NAME ON TOP NAVIGATION BAR
+            // STEP 2: DISPLAY ACTIVE DISPATCHER NAME ON TOP NAVIGATION BAR & SENDER BADGE
             const opEl = document.getElementById("activeOperatorName");
             if (opEl) {
                 opEl.innerText = session.name || "Bossing Jeff";
+            }
+            const senderBadge = document.getElementById("manifestSenderBadge");
+            if (senderBadge) {
+                const escBadge = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+                const sName = escBadge(session.name || "Bossing Jeff");
+                const sEmail = session.email ? ` (${escBadge(session.email)})` : "";
+                const sBranch = escBadge(session.branch || "Branch #04 Lipa Central Hub");
+                senderBadge.innerHTML = `${sName}${sEmail} &bull; ${sBranch}`;
             }
 
             // STEP 3: ARM TRIPWIREJS LAYER-7 AUTOMATED CYBER-DEFENSE SENTRY
@@ -869,6 +1037,48 @@
         }
 
         // ============================================================================
+        // COLLECT SPECIAL HANDLING FLAGS & CATEGORY PRESETS
+        // ============================================================================
+        function getSelectedHandlingFlags() {
+            const flagIds = ["flagThisSideUp", "flagKeepDry", "flagPerishable", "flagHighValue"];
+            const flags = [];
+            flagIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.checked) flags.push(el.value);
+            });
+            return flags;
+        }
+
+        function onPackageCategoryChange() {
+            const cat = document.getElementById("inputPackageCategory")?.value || "";
+            if (cat === "Fragile & Glassware") {
+                const fEl = document.getElementById("inputIsFragile");
+                if (fEl) fEl.checked = true;
+            } else if (cat === "Perishable & Goods") {
+                const pEl = document.getElementById("flagPerishable");
+                if (pEl) pEl.checked = true;
+            }
+            updateLiveSticker();
+        }
+
+        function openManifestTermsModal(e) {
+            if (e && e.preventDefault) e.preventDefault();
+            const m = document.getElementById("manifestTermsModal");
+            if (m) {
+                m.style.display = "flex";
+                m.classList.remove("hidden");
+            }
+        }
+
+        function closeManifestTermsModal() {
+            const m = document.getElementById("manifestTermsModal");
+            if (m) {
+                m.style.display = "none";
+                m.classList.add("hidden");
+            }
+        }
+
+        // ============================================================================
         // RENDER LIVE THERMAL WAYBILL STICKER & ESTIMATE HUB DISTANCE
         // PURPOSE:  Harvests form fields in real-time, masks customer phone numbers
         //           for RA 10173 Data Privacy compliance, resolves routing sort codes,
@@ -876,6 +1086,12 @@
         // ============================================================================
         function updateLiveSticker() {
             // STEP 1: READ CONSIGNMENT ATTRIBUTES (WITH FALLBACK SAMPLES)
+            const session = (typeof getStaffSession === "function") ? getStaffSession() : null;
+            const senderNameInput = document.getElementById("inputSenderName")?.value.trim() || "";
+            const senderPhoneInput = document.getElementById("inputSenderPhone")?.value.trim() || "";
+            const senderLabelName = senderNameInput || (session && session.name) || "Bossing Jeff";
+            const senderLabelPhone = senderPhoneInput ? ` • ${senderPhoneInput}` : " • Branch #04 Lipa Hub";
+
             const name = document.getElementById("inputConsigneeName").value.trim() || "Maria Clara De Los Santos";
             const phone = document.getElementById("inputConsigneePhone").value.trim() || "0917-123-4567";
             const city = document.getElementById("inputCity").value || "Lipa City, Batangas";
@@ -884,7 +1100,72 @@
             const landmarks = document.getElementById("inputLandmarks").value.trim() || "Across De La Salle Lipa Gate 3";
             const desc = document.getElementById("inputPackageDesc").value.trim() || "Electronics & Computer Peripherals";
             const category = document.getElementById("inputPackageCategory").value || "Electronics & Gadgets";
+            const packagingType = document.getElementById("inputPackagingType")?.value || "Std Courier Pouch";
+            const dimensionsCm = document.getElementById("inputDimensionsCm")?.value.trim() || "";
+            const declaredValue = document.getElementById("inputDeclaredValue")?.value.trim() || "";
+            const weightRaw = parseFloat(document.getElementById("inputWeightKg")?.value);
+            const weightVal = Number.isFinite(weightRaw) ? weightRaw : 2.0;
+            const itemsRaw = parseInt(document.getElementById("inputItemCount")?.value, 10);
+            const itemsVal = Number.isFinite(itemsRaw) ? itemsRaw : 1;
+            const isFragile = document.getElementById("inputIsFragile")?.checked === true;
+            const handlingFlags = getSelectedHandlingFlags();
             const amount = document.getElementById("inputAmount").value.trim() || "₱1,250.00";
+
+            // FREIGHT TARIFF & VEHICLE CAPACITY CALCULATIONS
+            const baseFee = 120.00;
+            const fragileSurcharge = isFragile ? 75.00 : 0.00;
+            const totalFreight = baseFee + fragileSurcharge;
+            const isCapacityInvalid = !Number.isFinite(weightRaw) || weightVal <= 0 || weightVal > 50 || !Number.isFinite(itemsRaw) || itemsVal < 1 || itemsVal > 15;
+            const isHeavyCargo = !isCapacityInvalid && weightVal > 25;
+            const vehicleReqShort = isHeavyCargo ? "🚚 Cargo Van / Truck" : "🛵 Motorcycle";
+
+            const baseFeeEl = document.getElementById("manifestBaseFee");
+            const fragileFeeEl = document.getElementById("manifestFragileFee");
+            const totalFreightEl = document.getElementById("manifestTotalFreight");
+            const fragileNoticeEl = document.getElementById("manifestFragileNotice");
+            if (baseFeeEl) baseFeeEl.innerText = `₱${baseFee.toFixed(2)}`;
+            if (fragileFeeEl) fragileFeeEl.innerText = isFragile ? `+₱${fragileSurcharge.toFixed(2)}` : "₱0.00";
+            if (totalFreightEl) totalFreightEl.innerText = `₱${totalFreight.toFixed(2)}`;
+            if (fragileNoticeEl) fragileNoticeEl.style.display = isFragile ? "flex" : "none";
+
+            const capBadge = document.getElementById("manifestCapacityBadge");
+            const capNotice = document.getElementById("manifestCapacityNotice");
+            const submitBtn = document.getElementById("btnSaveWaybill");
+
+            if (isCapacityInvalid) {
+                if (capBadge) {
+                    capBadge.className = "capacity-badge-pill capacity-error";
+                    capBadge.innerText = `⛔ Invalid / Exceeds Max Limit (${weightVal} kg • ${itemsVal} pcs)`;
+                }
+                if (capNotice) {
+                    capNotice.style.display = "block";
+                    capNotice.style.color = "#991B1B";
+                    capNotice.style.background = "#FEF2F2";
+                    capNotice.style.borderColor = "#FECACA";
+                    capNotice.innerHTML = `<strong>⛔ Capacity Limit Exceeded:</strong> Single waybill limits are 0.1–50.0 kg and 1–15 pieces. Please adjust weight/count or split into separate waybills.`;
+                }
+                if (submitBtn) submitBtn.disabled = true;
+            } else if (isHeavyCargo) {
+                if (capBadge) {
+                    capBadge.className = "capacity-badge-pill capacity-heavy";
+                    capBadge.innerText = `🚚 Cargo Van / Light Truck Required (${weightVal.toFixed(1)} kg)`;
+                }
+                if (capNotice) {
+                    capNotice.style.display = "block";
+                    capNotice.style.color = "#92400E";
+                    capNotice.style.background = "#FFFBEB";
+                    capNotice.style.borderColor = "#FDE68A";
+                    capNotice.innerHTML = `<strong>🚚 Heavy Cargo Notice:</strong> Weight (${weightVal.toFixed(1)} kg) exceeds the 25.0 kg motorcycle limit. Automatically assigned to Cargo Van / Light Truck dispatch.`;
+                }
+                if (submitBtn) submitBtn.disabled = false;
+            } else {
+                if (capBadge) {
+                    capBadge.className = "capacity-badge-pill capacity-ok";
+                    capBadge.innerText = `🛵 Motorcycle Courier Capacity OK (${weightVal.toFixed(1)} kg / 25 kg max)`;
+                }
+                if (capNotice) capNotice.style.display = "none";
+                if (submitBtn) submitBtn.disabled = false;
+            }
 
             // STEP 2: APPLY DATA PRIVACY ACT (RA 10173) MASKING ON PHONE NUMBER
             // REPLACES MIDDLE DIGITS WITH ASTERISKS (E.G. 0917-***-4567)
@@ -894,15 +1175,55 @@
             }
 
             // STEP 3: BIND SANITIZED DATA INTO THERMAL STICKER DOM ELEMENTS
+            const escSticker = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
+            const stickerSenderEl = document.getElementById("stickerSender");
+            if (stickerSenderEl) stickerSenderEl.innerText = `FROM: ${senderLabelName}${senderLabelPhone}`;
             document.getElementById("stickerName").innerText = name;
             document.getElementById("stickerPhone").innerText = maskedPhone + " (RA 10173 Masked)";
             document.getElementById("stickerCity").innerText = city;
             document.getElementById("stickerBarangay").innerText = barangay;
             document.getElementById("stickerApartment").innerText = apt;
-            const escSticker = (typeof escapeHtml === "function") ? escapeHtml : (v => String(v || ""));
             document.getElementById("stickerLandmarks").innerHTML = "<strong>RIDER NOTE:</strong> " + escSticker(landmarks);
             document.getElementById("stickerDesc").innerText = desc;
             document.getElementById("stickerCategory").innerText = "Category: " + category;
+
+            const stickerDimsEl = document.getElementById("stickerDimensionsVal");
+            if (stickerDimsEl) {
+                const extraParts = [];
+                if (dimensionsCm) extraParts.push(`Dim: ${dimensionsCm} cm`);
+                if (declaredValue) extraParts.push(`Value: ${declaredValue}`);
+                stickerDimsEl.innerText = extraParts.join(" • ");
+                stickerDimsEl.style.display = extraParts.length ? "block" : "none";
+            }
+
+            const stickerPkgEl = document.getElementById("stickerPackaging");
+            const stickerWtEl = document.getElementById("stickerWeightPieces");
+            const stickerVehEl = document.getElementById("stickerVehicleClass");
+            if (stickerPkgEl) stickerPkgEl.innerText = packagingType;
+            if (stickerWtEl) stickerWtEl.innerText = `Weight: ${weightVal.toFixed(1)} kg • ${itemsVal} pc(s)`;
+            if (stickerVehEl) stickerVehEl.innerText = vehicleReqShort;
+
+            const stickerBannerEl = document.getElementById("stickerHandlingBanner");
+            if (stickerBannerEl) {
+                if (isFragile || handlingFlags.length > 0) {
+                    const titleHtml = isFragile ? `<div class="sticker-fragile-title">⚠️ FRAGILE — HANDLE WITH CARE (+₱75)</div>` : "";
+                    const pillsHtml = handlingFlags.length > 0
+                        ? `<div class="sticker-flag-pills">${handlingFlags.map(f => `<span class="sticker-flag-pill">${escSticker(f)}</span>`).join("")}</div>`
+                        : "";
+                    stickerBannerEl.innerHTML = titleHtml + pillsHtml;
+                    stickerBannerEl.style.display = "block";
+                } else {
+                    stickerBannerEl.innerHTML = "";
+                    stickerBannerEl.style.display = "none";
+                }
+            }
+
+            const stickerFreightEl = document.getElementById("stickerFreightLine");
+            if (stickerFreightEl) {
+                stickerFreightEl.innerText = isFragile
+                    ? `Freight: ₱${totalFreight.toFixed(2)} (incl. ₱75 Fragile)`
+                    : `Freight: ₱${totalFreight.toFixed(2)}`;
+            }
 
             // STEP 4: ASSIGN LOGISTICS SORTATION ROUTE CODE BASED ON DESTINATION TOWN
             let sortCode = "LIP-04-A";
@@ -988,76 +1309,148 @@
         //           masking, and writes document to Cloud Firestore /parcels collection.
         // ============================================================================
         async function handleFullManifestSubmit(e) {
-            // STEP 1: PREVENT DEFAULT FORM SUBMISSION AND LOCK BUTTON
+            // STEP 1: PREVENT DEFAULT FORM SUBMISSION & VALIDATE CONSTRAINTS BEFORE LOCKING
             if (e) e.preventDefault();
+
+            const weightKg = parseFloat(document.getElementById("inputWeightKg")?.value);
+            const itemCount = parseInt(document.getElementById("inputItemCount")?.value, 10);
+            if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 50 || !Number.isFinite(itemCount) || itemCount < 1 || itemCount > 15) {
+                showToast("Cannot book: Parcel must be 0.1–50.0 kg and 1–15 pieces.", "warning");
+                return;
+            }
+            const agreeTerms = document.getElementById("inputAgreeTerms")?.checked === true;
+            if (!agreeTerms) {
+                showToast("Please agree to the SwiftLogistics Consignment Terms & Conditions before booking.", "warning");
+                return;
+            }
+
             const btn = document.getElementById("btnSaveWaybill");
             btn.disabled = true;
             btn.innerText = "Writing Waybill to Cloud...";
 
-            // STEP 2: HARVEST ALL INPUT FIELD VALUES
-            const name = document.getElementById("inputConsigneeName").value.trim();           // RECIPIENT FULL NAME
-            const phone = document.getElementById("inputConsigneePhone").value.trim();         // RAW CONTACT TELEPHONE NUMBER
-            const city = document.getElementById("inputCity").value;                           // DESTINATION MUNICIPALITY
-            const barangay = document.getElementById("inputBarangay").value.trim();             // DESTINATION BARANGAY
-            const apt = document.getElementById("inputApartmentDetails").value.trim();         // STREET / UNIT / BUILDING SPECIFICS
-            const landmarks = document.getElementById("inputLandmarks").value.trim();           // LOCAL WAYFINDING LANDMARKS
-            const desc = document.getElementById("inputPackageDesc").value.trim();             // CARGO ITEM DESCRIPTION
-            const category = document.getElementById("inputPackageCategory").value;             // SHIPMENT CATEGORY (ELECTRONICS/APPAREL)
-            const amount = document.getElementById("inputAmount").value.trim();                 // DECLARED CARGO VALUE / COD AMOUNT IN PESOS
-            const payRef = document.getElementById("inputPayRef").value.trim();                 // DIGITAL PAYMENT TRANSACTION REFERENCE
-            const fullAddress = `${apt}, ${barangay}, ${city}`;                                // CONCATENATED PHYSICAL DELIVERY ADDRESS
-            const combinedPackage = `${desc} (${category})`;                                    // FULL CARGO CLASSIFICATION STRING
+            try {
+                // STEP 2: HARVEST STAFF SESSION & ALL INPUT FIELD VALUES
+                const session = (typeof getStaffSession === "function") ? getStaffSession() : null;
+                const bookedByUid = (session && session.uid) || "usr_jeff";
+                const bookedByName = (session && session.name) || "Bossing Jeff";
+                const bookedByEmail = (session && session.email) || "jeffrey.delacruz@ub.edu.ph";
+                const originHub = (session && session.branch) || "Branch #04 Lipa Central Hub";
 
-            // STEP 3: MASK RECIPIENT PHONE NUMBER FOR RA 10173 PRIVACY COMPLIANCE
-            let maskedPhone = phone;                                                            // INITIALIZE MASKED CONTACT STRING
-            if (phone.length >= 10) {
-                maskedPhone = phone.slice(0, 4) + "-***-" + phone.slice(-4);                    // MASK MIDDLE DIGITS (E.G. 0917-***-1234)
+                const customSenderName = document.getElementById("inputSenderName")?.value.trim() || "";
+                const customSenderPhone = document.getElementById("inputSenderPhone")?.value.trim() || "";
+                const senderName = customSenderName || bookedByName;
+                const senderPhone = customSenderPhone || "0917-555-0199";
+
+                const name = document.getElementById("inputConsigneeName").value.trim();           // RECIPIENT FULL NAME
+                const phone = document.getElementById("inputConsigneePhone").value.trim();         // RAW CONTACT TELEPHONE NUMBER
+                const city = document.getElementById("inputCity").value;                           // DESTINATION MUNICIPALITY
+                const barangay = document.getElementById("inputBarangay").value.trim();             // DESTINATION BARANGAY
+                const apt = document.getElementById("inputApartmentDetails").value.trim();         // STREET / UNIT / BUILDING SPECIFICS
+                const landmarks = document.getElementById("inputLandmarks").value.trim();           // LOCAL WAYFINDING LANDMARKS
+                const desc = document.getElementById("inputPackageDesc").value.trim();             // CARGO ITEM DESCRIPTION
+                const category = document.getElementById("inputPackageCategory").value;             // SHIPMENT CATEGORY (ELECTRONICS/APPAREL)
+                const packagingType = document.getElementById("inputPackagingType")?.value || "Std Courier Pouch";
+                const dimensionsCm = document.getElementById("inputDimensionsCm")?.value.trim() || "";
+                const declaredValue = document.getElementById("inputDeclaredValue")?.value.trim() || "";
+                const isFragile = document.getElementById("inputIsFragile")?.checked === true;
+                const handlingFlags = getSelectedHandlingFlags();
+                const fragileSurcharge = isFragile ? 75.00 : 0.00;
+                const baseShippingFee = 120.00;
+                const totalFreightFee = baseShippingFee + fragileSurcharge;
+                const vehicleRequirement = weightKg > 25 ? "Cargo Van / Light Truck" : "Motorcycle (Express 2-Wheeler)";
+
+                const amount = document.getElementById("inputAmount").value.trim();                 // DECLARED CARGO VALUE / COD AMOUNT IN PESOS
+                const payRef = document.getElementById("inputPayRef").value.trim();                 // DIGITAL PAYMENT TRANSACTION REFERENCE
+                const combinedPackage = `${desc} (${category})`;                                    // FULL CARGO CLASSIFICATION STRING
+
+                // STEP 3: MASK RECIPIENT PHONE NUMBER FOR RA 10173 PRIVACY COMPLIANCE
+                let maskedPhone = phone;                                                            // INITIALIZE MASKED CONTACT STRING
+                if (phone.length >= 10) {
+                    maskedPhone = phone.slice(0, 4) + "-***-" + phone.slice(-4);                    // MASK MIDDLE DIGITS (E.G. 0917-***-1234)
+                }
+
+                // STEP 4: RESOLVE PRECISE GPS COORDINATES AND DISTANCE FROM HUB
+                const coords = customPinnedCoords || ((typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 }); // RESOLVE LAT/LNG OBJECT
+                const dist = (customPinnedCoords && customPinnedCoords.distanceKm != null) ? customPinnedCoords.distanceKm : ((typeof getDistanceFromHub === "function") ? getDistanceFromHub(coords.lat, coords.lng) : 1.5); // DISTANCE FROM HUB IN KM
+
+                // STEP 5: ASSEMBLE COMPLETE CONSIGNMENT RECORD OBJECT
+                const parcelData = {
+                    trackingNo: autoTrackingNo,                                                     // UNIQUE SYSTEM-GENERATED TRACKING CODE
+                    name: name,                                                                     // CONSIGNEE RECIPIENT FULL NAME
+                    phone: maskedPhone,                                                             // PRIVACY-MASKED CONTACT NUMBER
+                    city: city,                                                                     // DESTINATION MUNICIPALITY
+                    barangay: barangay,                                                             // DESTINATION BARANGAY
+                    addressDetails: apt,                                                            // STREET ADDRESS
+                    landmarks: landmarks,                                                           // WAYFINDING NOTATIONS
+                    lat: coords.lat,                                                                // DESTINATION LATITUDE
+                    lng: coords.lng,                                                                // DESTINATION LONGITUDE
+                    distanceKm: dist,                                                               // TRANSIT DISTANCE IN KILOMETERS
+                    package: combinedPackage,                                                       // CARGO CONTENTS & CATEGORY
+                    weightKg: weightKg,
+                    itemCount: itemCount,
+                    packagingType: packagingType,
+                    dimensionsCm: dimensionsCm,
+                    declaredValue: declaredValue,
+                    isFragile: isFragile,
+                    fragileSurcharge: fragileSurcharge,
+                    baseShippingFee: baseShippingFee,
+                    totalFreightFee: totalFreightFee,
+                    vehicleRequirement: vehicleRequirement,
+                    handlingFlags: handlingFlags,
+                    paymentMethod: currentSelectedPayment,                                          // PAYMENT MODE (COD / EWALLET / CARD)
+                    paymentStatus: currentSelectedPayment === "COD" ? "pending_collection" : "paid", // CLEARANCE STATUS
+                    cod: currentSelectedPayment === "COD" ? amount : `${currentSelectedPayment.toUpperCase()}: ${amount} (PAID)`, // REMITTANCE RECORD
+                    status: "Arrived at Hub",                                                      // INITIAL LOGISTICS DOCK STATUS
+                    paymentRef: payRef || null,                                                     // PAYMENT REFERENCE CODE
+                    bookedByUid: bookedByUid,
+                    bookedByName: bookedByName,
+                    bookedByEmail: bookedByEmail,
+                    senderName: senderName,
+                    senderEmail: bookedByEmail,
+                    senderPhone: senderPhone,
+                    originHub: originHub,
+                    termsAccepted: true
+                };
+
+                // STEP 6: PERSIST TO DATABASE (CLOUD FIRESTORE WITH LOCAL CACHE FALLBACK)
+                if (typeof addParcelRecord === "function") {
+                    await addParcelRecord(parcelData);
+                } else {
+                    const list = getLocalParcels();
+                    list.unshift(parcelData);
+                    saveLocalParcels(list);
+                }
+
+                // STEP 7: SHOW SUCCESS TOAST AND REDIRECT OPERATOR TO DISPATCH DESK
+                showToast(`Waybill ${autoTrackingNo} Manifested & Synced Successfully!`);
+
+                setTimeout(() => {
+                    window.location.href = "index.html";
+                }, 1200);
+            } catch (err) {
+                console.error("[Manifest] Failed to submit waybill:", err);
+                btn.disabled = false;
+                btn.innerText = "Save & Generate Waybill";
+                showToast("Could not save waybill. Please verify fields and connection.", "warning");
             }
-
-            // STEP 4: RESOLVE PRECISE GPS COORDINATES AND DISTANCE FROM HUB
-            const coords = customPinnedCoords || ((typeof getCityCoordinates === "function") ? getCityCoordinates(city, barangay) : { lat: 13.9575, lng: 121.1633 }); // RESOLVE LAT/LNG OBJECT
-            const dist = (customPinnedCoords && customPinnedCoords.distanceKm != null) ? customPinnedCoords.distanceKm : ((typeof getDistanceFromHub === "function") ? getDistanceFromHub(coords.lat, coords.lng) : 1.5); // DISTANCE FROM HUB IN KM
-
-            // STEP 5: ASSEMBLE COMPLETE CONSIGNMENT RECORD OBJECT
-            const parcelData = {
-                trackingNo: autoTrackingNo,                                                     // UNIQUE SYSTEM-GENERATED TRACKING CODE
-                name: name,                                                                     // CONSIGNEE RECIPIENT FULL NAME
-                phone: maskedPhone,                                                             // PRIVACY-MASKED CONTACT NUMBER
-                city: city,                                                                     // DESTINATION MUNICIPALITY
-                barangay: barangay,                                                             // DESTINATION BARANGAY
-                addressDetails: apt,                                                            // STREET ADDRESS
-                landmarks: landmarks,                                                           // WAYFINDING NOTATIONS
-                lat: coords.lat,                                                                // DESTINATION LATITUDE
-                lng: coords.lng,                                                                // DESTINATION LONGITUDE
-                distanceKm: dist,                                                               // TRANSIT DISTANCE IN KILOMETERS
-                package: combinedPackage,                                                       // CARGO CONTENTS & CATEGORY
-                paymentMethod: currentSelectedPayment,                                          // PAYMENT MODE (COD / EWALLET / CARD)
-                paymentStatus: currentSelectedPayment === "COD" ? "pending_collection" : "paid", // CLEARANCE STATUS
-                cod: currentSelectedPayment === "COD" ? amount : `${currentSelectedPayment.toUpperCase()}: ${amount} (PAID)`, // REMITTANCE RECORD
-                status: "Arrived at Hub",                                                      // INITIAL LOGISTICS DOCK STATUS
-                paymentRef: payRef || null                                                      // PAYMENT REFERENCE CODE
-            };
-
-            // STEP 6: PERSIST TO DATABASE (CLOUD FIRESTORE WITH LOCAL CACHE FALLBACK)
-            if (typeof addParcelRecord === "function") {
-                await addParcelRecord(parcelData);
-            } else {
-                const list = getLocalParcels();
-                list.unshift(parcelData);
-                saveLocalParcels(list);
-            }
-
-            // STEP 7: SHOW SUCCESS TOAST AND REDIRECT OPERATOR TO DISPATCH DESK
-            showToast(`Waybill ${autoTrackingNo} Manifested & Synced Successfully!`);
-
-            setTimeout(() => {
-                window.location.href = "index.html";
-            }, 1200);
         }
 
         // RESET ALL FORM FIELDS AND GENERATE FRESH TRACKING CODE
         function resetEncoderForm() {
             document.getElementById("fullManifestForm").reset();
+            customPinnedCoords = null;
+            const wEl = document.getElementById("inputWeightKg");
+            const iEl = document.getElementById("inputItemCount");
+            const fEl = document.getElementById("inputIsFragile");
+            const tEl = document.getElementById("inputAgreeTerms");
+            if (wEl) wEl.value = "2.0";
+            if (iEl) iEl.value = "1";
+            if (fEl) fEl.checked = false;
+            if (tEl) tEl.checked = true;
+            ["flagThisSideUp", "flagKeepDry", "flagPerishable", "flagHighValue"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = false;
+            });
             autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : ("TRK-" + Math.floor(2000 + Math.random() * 7999));
             document.getElementById("liveGeneratedTracking").innerText = autoTrackingNo;
             document.getElementById("stickerTracking").innerText = autoTrackingNo;

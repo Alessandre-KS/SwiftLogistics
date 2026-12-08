@@ -306,13 +306,10 @@
                     <label class="form-label-custom">Photo Proof of Delivery (Evidence) *</label>
                     <div id="proofCameraActions" style="display: flex; gap: 8px; flex-wrap: wrap;">
                         <button type="button" class="btn-courier-sm btn-courier-outline" onclick="startProofCamera()" style="flex: 1; justify-content: center; font-weight: 700;">
-                            📷 Open Camera
-                        </button>
-                        <button type="button" class="btn-courier-sm btn-courier-outline" onclick="document.getElementById('proofPhotoFileInput').click()" style="flex: 1; justify-content: center; font-weight: 700;">
-                            📁 Upload / Native Cam
+                            📷 Open Live Camera
                         </button>
                     </div>
-                    <input type="file" id="proofPhotoFileInput" accept="image/*" style="display: none;" onchange="handleProofPhotoFile(this)">
+                    <div style="font-size: 11px; color: #64748B; margin-top: 6px;">🔒 Live camera capture only — gallery uploads disabled to prevent photo spoofing.</div>
 
                     <div id="proofCameraBox" style="display: none; margin-top: 10px; padding: 10px; background: #0F172A; border-radius: 8px; text-align: center;">
                         <video id="proofCameraVideo" playsinline autoplay muted style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; background: #000; display: block;"></video>
@@ -556,7 +553,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.8"></script>
+    <script src="app.js?v=4.9.9"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -1478,7 +1475,8 @@
                                     </button>
                                 </div>
                                 <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                                    📦 ${escCard(p.package || 'Standard Courier Package')} &bull; <strong>${escCard(p.weightKg || 2.0)} kg</strong> (${escCard(p.itemCount || 1)} pc)
+                                    📦 ${escCard(p.package || 'Standard Courier Package')} &bull; <strong>${escCard(p.weightKg || 2.0)} kg</strong> (${escCard(p.itemCount || 1)} pc)${p.packagingType ? ` &bull; ${escCard(p.packagingType)}` : ''}${p.dimensionsCm ? ` &bull; ${escCard(p.dimensionsCm)} cm` : ''}
+                                    ${(Array.isArray(p.handlingFlags) && p.handlingFlags.length > 0) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${p.handlingFlags.map(f => `<span style="font-size:10px; font-weight:800; background:#0F172A; color:#FFF; padding:1px 6px; border-radius:4px;">${escCard(f)}</span>`).join('')}</div>` : ''}
                                 </div>
 
                                 <div class="card-landmark-tag">
@@ -1616,7 +1614,7 @@
             const previewBox = document.getElementById("proofPhotoPreviewBox");
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showToast("Live camera unavailable here. Tap 'Upload / Native Cam' to take or pick a photo.", "warning");
+                showToast("Live camera hardware is required for Proof of Delivery on this device.", "warning");
                 return;
             }
 
@@ -1662,7 +1660,7 @@
                     return;
                 }
                 stopProofCamera();
-                showToast("Camera permission denied or unavailable. Use 'Upload / Native Cam' instead.", "warning");
+                showToast("Camera permission denied or unavailable. Enable camera access to capture Proof of Delivery.", "warning");
             }
         }
 
@@ -1713,58 +1711,16 @@
             showCapturedProofPreview();
         }
 
-        function handleProofPhotoFile(inputEl) {
-            const file = inputEl && inputEl.files && inputEl.files[0];
-            if (!file) return;
-            if (!file.type || !file.type.startsWith("image/")) {
-                showToast("Please select a valid image file.", "warning");
-                inputEl.value = "";
-                return;
-            }
-            const reader = new FileReader();
-            reader.onerror = function() {
-                showToast("Could not read selected image. Please try another photo format (JPG/PNG).", "warning");
-                if (inputEl) inputEl.value = "";
-            };
-            reader.onload = function(evt) {
-                const img = new Image();
-                img.onerror = function() {
-                    showToast("Could not read selected image. Please try another photo format (JPG/PNG).", "warning");
-                    if (inputEl) inputEl.value = "";
-                };
-                img.onload = function() {
-                    const compressed = compressProofImageToDataUrl(img, img.naturalWidth || img.width, img.naturalHeight || img.height, pendingDeliverTracking || "TRK");
-                    if (!compressed) {
-                        showToast("Could not process selected photo.", "warning");
-                        return;
-                    }
-                    lastProofCaptureSource = "file";
-                    capturedProofPhotoDataUrl = compressed;
-                    capturedProofTimestamp = new Date().toISOString();
-                    stopProofCamera();
-                    showCapturedProofPreview();
-                };
-                img.src = evt.target.result;
-            };
-            reader.readAsDataURL(file);
-        }
-
         function clearProofPhoto(reopenCam = false) {
-            const prevSource = lastProofCaptureSource;
+            lastProofCaptureSource = null;
             capturedProofPhotoDataUrl = null;
             capturedProofTimestamp = null;
             const previewBox = document.getElementById("proofPhotoPreviewBox");
             const imgEl = document.getElementById("proofPhotoPreviewImg");
-            const fileInput = document.getElementById("proofPhotoFileInput");
             if (imgEl) imgEl.removeAttribute("src");
             if (previewBox) previewBox.style.display = "none";
-            if (fileInput) fileInput.value = "";
             if (reopenCam) {
-                if (prevSource === "file" && fileInput) {
-                    fileInput.click();
-                } else {
-                    startProofCamera();
-                }
+                startProofCamera();
             }
         }
 
@@ -1843,8 +1799,8 @@
             const safePodCheck = (typeof isSafePodDataUrl === "function")
                 ? isSafePodDataUrl(capturedProofPhotoDataUrl)
                 : (typeof capturedProofPhotoDataUrl === "string" && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(capturedProofPhotoDataUrl));
-            if (!safePodCheck) {
-                showToast("Please capture or upload a valid JPEG/PNG/WEBP delivery evidence photo before confirming POD.", "warning");
+            if (lastProofCaptureSource !== "camera" || !safePodCheck) {
+                showToast("Please capture a live camera photo before confirming Proof of Delivery.", "warning");
                 return;
             }
             const proofRemarks = (document.getElementById("proofModalRemarks")?.value || "").trim();
