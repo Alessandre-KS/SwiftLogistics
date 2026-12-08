@@ -753,15 +753,6 @@ const INITIAL_PARCELS = [
         assignedDriverId: "usr_maewsenpai"
     },
     {
-        trackingNo: "TRK-1004",
-        name: "Stephanie H. Albacite",
-        phone: "0920-***-0863",
-        city: "Malvar, Batangas",
-        package: "IT Capstone Project Hardware Kit",
-        cod: "₱2,100.00",
-        status: "Delivered & Signed"
-    },
-    {
         trackingNo: "TRK-1005",
         name: "Jan Rykaelle C. Belegal",
         phone: "0921-***-0453",
@@ -777,7 +768,7 @@ const INITIAL_PARCELS = [
         city: "San Jose, Batangas",
         package: "Organic Barako Coffee & French Press",
         cod: "₱620.00",
-        status: "Arrived at Hub #04"
+        status: "Arrived at Hub"
     },
     {
         trackingNo: "TRK-1007",
@@ -789,22 +780,13 @@ const INITIAL_PARCELS = [
         status: "Waiting to be Assigned to Driver"
     },
     {
-        trackingNo: "TRK-1008",
-        name: "Maybell J. Mañibo",
-        phone: "0928-***-1005",
-        city: "Rosario, Batangas",
-        package: "Database Management Textbooks",
-        cod: "₱0.00",
-        status: "Delivered & Signed"
-    },
-    {
         trackingNo: "TRK-1009",
         name: "Lyra Isabel R. Perez",
         phone: "0929-***-0928",
         city: "Mataasnakahoy, Batangas",
         package: "Leather Safety Boots (Size 10)",
         cod: "₱1,890.00",
-        status: "Arrived at Hub #04"
+        status: "Arrived at Hub"
     },
     {
         trackingNo: "TRK-1010",
@@ -822,16 +804,7 @@ const INITIAL_PARCELS = [
         city: "Lipa City, Batangas",
         package: "Studio Microphone & Boom Arm",
         cod: "₱2,800.00",
-        status: "Arrived at Hub #04"
-    },
-    {
-        trackingNo: "TRK-1012",
-        name: "Yvonne Gail V. Rosales",
-        phone: "0939-***-0450",
-        city: "Tanauan City, Batangas",
-        package: "Digital Graphic Drawing Tablet",
-        cod: "₱3,150.00",
-        status: "Delivered & Signed"
+        status: "Sorting Center"
     },
     {
         trackingNo: "TRK-1013",
@@ -849,7 +822,7 @@ const INITIAL_PARCELS = [
         city: "Malvar, Batangas",
         package: "Baking Essentials & Stand Mixer",
         cod: "₱1,920.00",
-        status: "Arrived at Hub #04"
+        status: "Arrived at Hub"
     },
     {
         trackingNo: "TRK-1015",
@@ -867,16 +840,7 @@ const INITIAL_PARCELS = [
         city: "San Jose, Batangas",
         package: "OBD2 Vehicle Diagnostic Scanner",
         cod: "₱1,350.00",
-        status: "Arrived at Hub #04"
-    },
-    {
-        trackingNo: "TRK-1017",
-        name: "Carl Joseph G. Arrieta",
-        phone: "0921-***-1048",
-        city: "Padre Garcia, Batangas",
-        package: "Industrial Carbide Drill Bit Set",
-        cod: "₱780.00",
-        status: "Delivered & Signed"
+        status: "Sorting Center"
     },
     {
         trackingNo: "TRK-1018",
@@ -894,7 +858,7 @@ const INITIAL_PARCELS = [
         city: "Mataasnakahoy, Batangas",
         package: "Action Camera with Waterproof Rig",
         cod: "₱5,600.00",
-        status: "Arrived at Hub #04"
+        status: "Arrived at Hub"
     },
     {
         trackingNo: "TRK-1020",
@@ -912,16 +876,7 @@ const INITIAL_PARCELS = [
         city: "Lipa City, Batangas",
         package: "Networking Tools & Crimping Kit",
         cod: "₱1,200.00",
-        status: "Arrived at Hub #04"
-    },
-    {
-        trackingNo: "TRK-1022",
-        name: "John Paul E. Culala",
-        phone: "0915-***-1301",
-        city: "Tanauan City, Batangas",
-        package: "HEPA Air Purifier Replacement Filters",
-        cod: "₱1,120.00",
-        status: "Delivered & Signed"
+        status: "Sorting Center"
     },
     {
         trackingNo: "TRK-1023",
@@ -939,7 +894,7 @@ const INITIAL_PARCELS = [
         city: "Malvar, Batangas",
         package: "Bluetooth ANC Over-Ear Headphones",
         cod: "₱2,950.00",
-        status: "Arrived at Hub #04"
+        status: "Arrived at Hub"
     },
     {
         trackingNo: "TRK-1025",
@@ -949,15 +904,6 @@ const INITIAL_PARCELS = [
         package: "Barako Specialty Coffee Beans (1kg)",
         cod: "₱750.00",
         status: "Waiting to be Assigned to Driver"
-    },
-    {
-        trackingNo: "TRK-1026",
-        name: "Carl Daniel K. De La Cruz",
-        phone: "0918-***-1352",
-        city: "San Jose, Batangas",
-        package: "Precision Electronic Soldering Station",
-        cod: "₱1,580.00",
-        status: "Delivered & Signed"
     },
     {
         trackingNo: "TRK-1027",
@@ -975,7 +921,7 @@ const INITIAL_PARCELS = [
         city: "Rosario, Batangas",
         package: "Thermal Receipt & Waybill Printer",
         cod: "₱3,250.00",
-        status: "Arrived at Hub #04"
+        status: "Sorting Center"
     },
     {
         trackingNo: "TRK-1029",
@@ -985,25 +931,44 @@ const INITIAL_PARCELS = [
         package: "Smart Home Wi-Fi Security Camera",
         cod: "₱1,800.00",
         status: "Waiting to be Assigned to Driver"
-    },
-    {
-        trackingNo: "TRK-1030",
-        name: "Jestine E. Gibaga",
-        phone: "0922-***-0531",
-        city: "Balete, Batangas",
-        package: "Dual-Band Wi-Fi 6 Gigabit Router",
-        cod: "₱2,650.00",
-        status: "Delivered & Signed"
     }
 ];
 
-// AUTO-BIND GPS COORDINATES AND DISTANCES FROM HUB TO ALL SEED PARCELS
-INITIAL_PARCELS.forEach(p => {
+// AUTO-BIND GPS COORDINATES, DISTANCES & SEED AUDIT TRAIL TO ALL SEED PARCELS
+const SEED_STAFF_ACTORS = [
+    { name: "Bossing Jeff", email: "jeff@swiftlogistics.ph", uid: "usr_jeff" },
+    { name: "Alessandre Kyle E. Sanidad", email: "alessandrekyle@gmail.com", uid: "usr_alessandrekyle" },
+    { name: "Roy Matthew L. Perilla", email: "2420572@ub.edu.ph", uid: "usr_2420572" },
+    { name: "Christan Angelo Parcon", email: "2420417@ub.edu.ph", uid: "usr_2420417" },
+    { name: "John Mark Daradar", email: "2420951@ub.edu.ph", uid: "usr_2420951" }
+];
+INITIAL_PARCELS.forEach((p, idx) => {
     if (!p.lat || !p.lng) {
         const coords = getCityCoordinates(p.city, p.barangay || "");
         p.lat = coords.lat;
         p.lng = coords.lng;
         p.distanceKm = getDistanceFromHub(p.lat, p.lng);
+    }
+    if (!Array.isArray(p.activityLog) || p.activityLog.length === 0) {
+        const actor = SEED_STAFF_ACTORS[idx % SEED_STAFF_ACTORS.length];
+        const ts = new Date().toISOString();
+        const msg = p.assignedDriver
+            ? `${actor.name} moved ${p.trackingNo} to ${p.status} (Assigned to ${p.assignedDriver})`
+            : `${actor.name} updated ${p.trackingNo} to ${p.status}`;
+        p.bookedByName = actor.name;
+        p.bookedByEmail = actor.email;
+        p.lastUpdatedBy = actor.name;
+        p.lastUpdatedByEmail = actor.email;
+        p.lastActionMessage = msg;
+        p.lastActionAt = ts;
+        p.activityLog = [{
+            message: msg,
+            actorName: actor.name,
+            actorEmail: actor.email,
+            actorUid: actor.uid,
+            status: p.status,
+            timestamp: ts
+        }];
     }
 });
 
@@ -1023,9 +988,14 @@ function getLocalParcels() {
     try {
         const stored = localStorage.getItem("swift_parcels_db");
         if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0) {
+            const parsedRaw = JSON.parse(stored);
+            if (Array.isArray(parsedRaw) && parsedRaw.length > 0) {
                 let modified = false;
+                const parsed = parsedRaw.filter(p => {
+                    const noPod = (p.status || "").includes("Delivered") && !isSafePodDataUrl(p.proofPhoto);
+                    if (noPod) modified = true;
+                    return !noPod;
+                });
                 parsed.forEach(p => {
                     if (!p.lat || !p.lng) {
                         const coords = getCityCoordinates(p.city, p.barangay || "");
@@ -1965,6 +1935,25 @@ function renderParcelResultCard(found) {
             }
         } else {
             podSection.style.display = "none";
+        }
+    }
+
+    // POPULATE HIGHLIGHTED LATEST UPDATER BANNER RIGHT UNDER TIMELINE
+    const lastUpdEl = document.getElementById("cardLastUpdatedBy");
+    if (lastUpdEl) {
+        const latestEntry = (Array.isArray(found.activityLog) && found.activityLog.length > 0) ? found.activityLog[0] : null;
+        const msg = found.lastActionMessage || (latestEntry && latestEntry.message) || "";
+        const rawTs = found.lastActionAt || (latestEntry && latestEntry.timestamp) || "";
+        let tsText = "";
+        if (rawTs) {
+            const d = new Date(rawTs);
+            tsText = Number.isNaN(d.getTime()) ? String(rawTs) : d.toLocaleString();
+        }
+        if (msg) {
+            lastUpdEl.innerHTML = `📝 <strong>Latest Update:</strong> ${escapeHtml(msg)}${tsText ? ` <span style="color:#64748B; font-size:11px; margin-left:6px;">(${escapeHtml(tsText)})</span>` : ""}`;
+            lastUpdEl.style.display = "block";
+        } else {
+            lastUpdEl.style.display = "none";
         }
     }
 
