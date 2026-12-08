@@ -1458,8 +1458,68 @@ function initRealtimeSync() {
 
 const SOC_AUTH_STORAGE_KEY = "tripwire_soc_auth_v1";
 let socBooted = false;
+let socGateFailedAttempts = 0;
+let socGateLockoutUntil = 0;
+let socGateLockoutTimer = null;
+
+async function resolveAdminTotpSecretAsync() {
+    const jeffLocal = (staffList || []).find(s => s.id === "usr_jeff" || (s.email || "").toLowerCase() === "jeff@swiftlogistics.ph");
+    if (jeffLocal && jeffLocal.totpSecret) return jeffLocal.totpSecret;
+    if (db) {
+        try {
+            const doc = await db.collection("staff").doc("usr_jeff").get();
+            if (doc && doc.exists) {
+                const data = doc.data();
+                if (data && data.totpSecret) return data.totpSecret;
+            }
+        } catch (_) {}
+    }
+    return getAdminTotpSecret();
+}
+
+function triggerSocGateLockout() {
+    socGateLockoutUntil = Date.now() + 30000;
+    const errEl = document.getElementById("socGateError");
+    const btnEl = document.getElementById("socGateSubmitBtn");
+    const emailEl = document.getElementById("socGateEmail");
+    const passEl = document.getElementById("socGatePasskey");
+    const totpEl = document.getElementById("socGateTotp");
+
+    if (btnEl) btnEl.disabled = true;
+    if (emailEl) emailEl.disabled = true;
+    if (passEl) passEl.disabled = true;
+    if (totpEl) totpEl.disabled = true;
+
+    if (socGateLockoutTimer) clearInterval(socGateLockoutTimer);
+    const updateTick = () => {
+        const rem = Math.max(0, Math.ceil((socGateLockoutUntil - Date.now()) / 1000));
+        if (rem <= 0) {
+            clearInterval(socGateLockoutTimer);
+            socGateLockoutTimer = null;
+            socGateFailedAttempts = 0;
+            socGateLockoutUntil = 0;
+            if (btnEl) btnEl.disabled = false;
+            if (emailEl) emailEl.disabled = false;
+            if (passEl) passEl.disabled = false;
+            if (totpEl) totpEl.disabled = false;
+            if (errEl) {
+                errEl.innerText = "Terminal unlocked. Enter Admin passkey & current 6-digit TOTP code.";
+                errEl.style.display = "block";
+            }
+            if (passEl) passEl.focus();
+            return;
+        }
+        if (errEl) {
+            errEl.innerText = `🔒 Too many failed attempts. SOC login locked for ${rem}s...`;
+            errEl.style.display = "block";
+        }
+    };
+    updateTick();
+    socGateLockoutTimer = setInterval(updateTick, 1000);
+}
 
 function bootSocConsole() {
+    stopAdminTotpHintTicker();
     const gate = document.getElementById("socAuthGateOverlay");
     const nav = document.getElementById("socTopNav");
     const main = document.getElementById("socMainContainer");
@@ -1477,29 +1537,83 @@ function bootSocConsole() {
     loadPendingRegistrations();
 }
 
-function handleSocGateUnlock(event) {
+async function handleSocGateUnlock(event) {
     if (event) event.preventDefault();
+    if (Date.now() < socGateLockoutUntil) return false;
+
     const emailEl = document.getElementById("socGateEmail");
     const passEl = document.getElementById("socGatePasskey");
+    const totpEl = document.getElementById("socGateTotp");
     const errEl = document.getElementById("socGateError");
+    const btnEl = document.getElementById("socGateSubmitBtn");
 
     const email = (emailEl ? emailEl.value : "").trim().toLowerCase();
     const pass = (passEl ? passEl.value : "").trim();
+    const totpCode = (totpEl ? totpEl.value : "").trim().replace(/\s+/g, "");
 
     if (email !== "jeff@swiftlogistics.ph" || pass !== "password123") {
+        socGateFailedAttempts++;
+        if (passEl) passEl.value = "";
+        if (totpEl) totpEl.value = "";
+        if (socGateFailedAttempts >= 3) {
+            triggerSocGateLockout();
+            return false;
+        }
         if (errEl) {
-            errEl.innerText = "❌ Invalid administrator email or passkey.";
+            errEl.innerText = `❌ Invalid administrator email or passkey. (${socGateFailedAttempts}/3 attempts)`;
             errEl.style.display = "block";
         }
-        if (passEl) {
-            passEl.value = "";
-            passEl.focus();
-        }
+        if (passEl) passEl.focus();
         return false;
     }
 
+    if (!/^\d{6}$/.test(totpCode)) {
+        if (errEl) {
+            errEl.innerText = "⚠️ Enter a valid 6-digit RFC 6238 Authenticator TOTP code.";
+            errEl.style.display = "block";
+        }
+        if (totpEl) totpEl.focus();
+        return false;
+    }
+
+    const origBtnText = btnEl ? btnEl.innerText : "🔓 Verify 2FA & Unlock Admin SOC";
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerText = "Verifying RFC 6238 TOTP...";
+    }
+
+    let validTotp = false;
+    try {
+        const secret = await resolveAdminTotpSecretAsync();
+        validTotp = (typeof TOTP !== "undefined" && TOTP.verifyCode)
+            ? await TOTP.verifyCode(secret, totpCode)
+            : false;
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerText = origBtnText;
+        }
+    }
+
+    if (!validTotp) {
+        socGateFailedAttempts++;
+        if (totpEl) totpEl.value = "";
+        if (socGateFailedAttempts >= 3) {
+            triggerSocGateLockout();
+            return false;
+        }
+        if (errEl) {
+            errEl.innerText = `❌ Invalid 6-digit Authenticator TOTP code. (${socGateFailedAttempts}/3 attempts)`;
+            errEl.style.display = "block";
+        }
+        if (totpEl) totpEl.focus();
+        return false;
+    }
+
+    socGateFailedAttempts = 0;
     if (errEl) errEl.style.display = "none";
     if (passEl) passEl.value = "";
+    if (totpEl) totpEl.value = "";
     try { sessionStorage.setItem(SOC_AUTH_STORAGE_KEY, "1"); } catch (e) {}
     bootSocConsole();
     return false;
@@ -1517,6 +1631,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (authed) {
         bootSocConsole();
     } else {
+        startAdminTotpHintTicker("socGateTotpHint");
         const emailEl = document.getElementById("socGateEmail");
         if (emailEl) emailEl.focus();
     }

@@ -27,8 +27,13 @@
                     <label for="socGatePasskey">Administrator Passkey</label>
                     <input type="password" id="socGatePasskey" placeholder="Enter administrator passkey..." value="" autocomplete="current-password" required>
                 </div>
+                <div class="soc-field">
+                    <label for="socGateTotp">Authenticator 6-Digit TOTP Code (RFC 6238) *</label>
+                    <input type="text" id="socGateTotp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" value="" autocomplete="one-time-code" required style="letter-spacing: 0.35em; font-family: monospace; font-size: 16px; font-weight: 700; text-align: center;">
+                    <small id="socGateTotpHint" style="display: block; margin-top: 4px; font-size: 11px; color: #94A3B8;">Enter 6-digit code from Bossing Jeff's Authenticator.</small>
+                </div>
                 <div id="socGateError" class="soc-auth-error" style="display: none;"></div>
-                <button type="submit" class="btn soc-auth-btn">🔓 Authenticate Admin SOC</button>
+                <button type="submit" id="socGateSubmitBtn" class="btn soc-auth-btn">🔓 Verify 2FA &amp; Unlock Admin SOC</button>
             </form>
         </div>
     </div>
@@ -798,6 +803,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=2.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=5.4.3"></script>
+    <script src="app.js?v=5.4.4"></script>
 </body>
 </html>
