@@ -268,7 +268,7 @@
                             </div>
 
                             <div class="form-group-row">
-                                <label class="form-label-custom">Declared Cargo Value (₱)</label>
+                                <label class="form-label-custom">Sender Declared Value (Optional — Claims)</label>
                                 <input type="text" id="inputDeclaredValue" class="form-input-custom font-mono" placeholder="e.g. ₱2,500.00" oninput="updateLiveSticker()">
                             </div>
 
@@ -322,9 +322,9 @@
                             </div>
                         </div>
 
-                        <!-- SECTION 4: PAYMENT METHOD (COD, DEBIT, GCASH, MAYA) -->
+                        <!-- SECTION 4: DELIVERY SETTLEMENT & DOORSTEP COLLECTION -->
                         <div class="form-section-title">
-                            4. Payment Terms & Settlement Method
+                            4. Delivery Settlement &amp; Doorstep Collection
                         </div>
 
                         <div class="form-group-row">
@@ -332,27 +332,30 @@
                             <div class="payment-selector-grid">
                                 <div class="payment-method-card selected" id="pmCardCOD" onclick="selectPaymentMethod('COD')">
                                     <div class="pm-title">Cash on Delivery (COD)</div>
-                                    <div class="pm-sub">Collect cash at doorstep</div>
+                                    <div class="pm-sub">Collect merchant COD at doorstep</div>
                                 </div>
                                 <div class="payment-method-card" id="pmCardDebit" onclick="selectPaymentMethod('Debit')">
-                                    <div class="pm-title">Debit / Bank Card</div>
-                                    <div class="pm-sub">Prepaid via POS / Bank</div>
+                                    <div class="pm-title">Prepaid — Debit / Card</div>
+                                    <div class="pm-sub">Already paid &bull; Collect ₱0.00</div>
                                 </div>
                                 <div class="payment-method-card" id="pmCardGCash" onclick="selectPaymentMethod('GCash')">
-                                    <div class="pm-title">E-Wallet (GCash/Maya)</div>
-                                    <div class="pm-sub">Digital cashless payment</div>
+                                    <div class="pm-title">Prepaid — GCash / Maya</div>
+                                    <div class="pm-sub">Already paid &bull; Collect ₱0.00</div>
                                 </div>
                             </div>
                         </div>
 
                         <div class="form-grid-2col" style="margin-top: 10px;">
                             <div class="form-group-row">
-                                <label class="form-label-custom" id="amountFieldLabel">Amount to Collect (COD) *</label>
+                                <label class="form-label-custom" id="amountFieldLabel">Merchant COD to Collect at Doorstep *</label>
                                 <input type="text" id="inputAmount" class="form-input-custom font-mono" placeholder="₱1,250.00" value="₱1,250.00" required oninput="updateLiveSticker()">
+                                <small id="amountFieldHint" style="display:block; font-size:10.5px; color:var(--text-muted); margin-top:3px;">
+                                    Cash collected from recipient for remittance back to the sender/merchant.
+                                </small>
                             </div>
 
                             <div class="form-group-row">
-                                <label class="form-label-custom">Payment Reference (For Debit/GCash)</label>
+                                <label class="form-label-custom">Prepaid / Freight Payment Ref. (Optional)</label>
                                 <input type="text" id="inputPayRef" class="form-input-custom font-mono" placeholder="e.g. REF-9821481" oninput="updateLiveSticker()">
                             </div>
                         </div>
@@ -595,6 +598,7 @@
         // SECTION 1: CONSIGNMENT MANIFEST STATE VARIABLES
         // ============================================================================
         let currentSelectedPayment = "COD";                                     // ACTIVE PAYMENT METHOD (COD, DEBIT, GCASH)
+        let lastCodAmountInput = "₱1,250.00";                                   // PRESERVES MERCHANTS COD AMOUNT WHEN TOGGLING PREPAID
         let autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : ("TRK-" + Math.floor(2000 + Math.random() * 7999));
         let manifestMap = null;                                                 // LEAFLET MAP OBJECT FOR ADDRESS PINPOINTING
         let hubMarker = null;                                                   // LEAFLET MARKER PIN FOR UB LIPA CENTRAL HUB
@@ -1026,19 +1030,31 @@
             document.getElementById("pmCardDebit").classList.toggle("selected", method === "Debit");
             document.getElementById("pmCardGCash").classList.toggle("selected", method === "GCash");
 
-            // STEP 3: UPDATE INPUT LABELS AND PLACEHOLDER TEXT ACCORDING TO PAYMENT TYPE
+            // STEP 3: UPDATE INPUT LABELS & DOORSTEP COLLECTION RULES
             const label = document.getElementById("amountFieldLabel");
             const amtInput = document.getElementById("inputAmount");
+            const hint = document.getElementById("amountFieldHint");
 
             if (method === "COD") {
-                label.innerText = "Amount to Collect (COD) *";
+                label.innerText = "Merchant COD to Collect at Doorstep *";
+                amtInput.readOnly = false;
+                amtInput.required = true;
+                amtInput.style.background = "";
                 amtInput.placeholder = "₱1,250.00";
-            } else if (method === "Debit") {
-                label.innerText = "Debit Amount (Settled / Paid) *";
-                amtInput.placeholder = "₱2,450.00";
+                if (!amtInput.value || amtInput.value.trim() === "₱0.00") {
+                    amtInput.value = lastCodAmountInput || "₱1,250.00";
+                }
+                if (hint) hint.innerText = "Cash collected from recipient for remittance back to the sender/merchant.";
             } else {
-                label.innerText = "E-Wallet Amount (GCash / Maya) *";
-                amtInput.placeholder = "₱850.00";
+                if (amtInput.value && amtInput.value.trim() !== "₱0.00") {
+                    lastCodAmountInput = amtInput.value;
+                }
+                label.innerText = "Doorstep Collection (Prepaid)";
+                amtInput.value = "₱0.00";
+                amtInput.readOnly = true;
+                amtInput.required = false;
+                amtInput.style.background = "#F1F5F9";
+                if (hint) hint.innerText = "Order is prepaid — driver collects ₱0.00 at doorstep (hub freight paid by sender).";
             }
 
             // STEP 4: REFRESH LIVE THERMAL WAYBILL STICKER
@@ -1247,9 +1263,10 @@
 
             const stickerFreightEl = document.getElementById("stickerFreightLine");
             if (stickerFreightEl) {
+                const freightPrefix = currentSelectedPayment === "COD" ? "Hub Freight" : "Hub Freight Paid";
                 stickerFreightEl.innerText = isFragile
-                    ? `Freight: ₱${totalFreight.toFixed(2)} (incl. ₱75 Fragile)`
-                    : `Freight: ₱${totalFreight.toFixed(2)}`;
+                    ? `${freightPrefix}: ₱${totalFreight.toFixed(2)} (incl. ₱75 Fragile)`
+                    : `${freightPrefix}: ₱${totalFreight.toFixed(2)}`;
             }
 
             // STEP 4: ASSIGN LOGISTICS SORTATION ROUTE CODE BASED ON DESTINATION TOWN
@@ -1301,31 +1318,32 @@
             const payAmt = document.getElementById("stickerPayAmount");
             const payStatus = document.getElementById("stickerPayStatus");
 
-            payAmt.innerText = amount;
-
             if (currentSelectedPayment === "COD") {
                 payBox.style.borderColor = "#EA580C";
                 payBox.style.background = "#FFF7ED";
                 payLabel.innerText = "CASH ON DELIVERY (COD)";
                 payLabel.style.color = "#9A3412";
+                payAmt.innerText = amount;
                 payAmt.style.color = "#EA580C";
-                payStatus.innerText = "COLLECT FROM RECIPIENT";
+                payStatus.innerText = "COLLECT FOR MERCHANT REMITTANCE";
                 payStatus.style.color = "#B45309";
             } else if (currentSelectedPayment === "Debit") {
                 payBox.style.borderColor = "#2563EB";
                 payBox.style.background = "#EFF6FF";
-                payLabel.innerText = "DEBIT / BANK CARD";
+                payLabel.innerText = "PREPAID (DEBIT / CARD)";
                 payLabel.style.color = "#1E40AF";
+                payAmt.innerText = "₱0.00";
                 payAmt.style.color = "#2563EB";
-                payStatus.innerText = "PREPAID / SETTLED";
+                payStatus.innerText = "DO NOT COLLECT AT DOORSTEP";
                 payStatus.style.color = "#1D4ED8";
             } else {
                 payBox.style.borderColor = "#059669";
                 payBox.style.background = "#ECFDF5";
-                payLabel.innerText = "GCASH / MAYA (E-WALLET)";
+                payLabel.innerText = "PREPAID (GCASH / MAYA)";
                 payLabel.style.color = "#065F46";
+                payAmt.innerText = "₱0.00";
                 payAmt.style.color = "#059669";
-                payStatus.innerText = "PAID VIA QR / E-WALLET";
+                payStatus.innerText = "DO NOT COLLECT AT DOORSTEP";
                 payStatus.style.color = "#047857";
             }
         }
@@ -1433,7 +1451,7 @@
                     handlingFlags: handlingFlags,
                     paymentMethod: currentSelectedPayment,                                          // PAYMENT MODE (COD / EWALLET / CARD)
                     paymentStatus: currentSelectedPayment === "COD" ? "pending_collection" : "paid", // CLEARANCE STATUS
-                    cod: currentSelectedPayment === "COD" ? amount : `${currentSelectedPayment.toUpperCase()}: ${amount} (PAID)`, // REMITTANCE RECORD
+                    cod: currentSelectedPayment === "COD" ? (amount || "₱0.00") : "₱0.00",          // DOORSTEP COLLECTION (0 FOR PREPAID)
                     status: "Arrived at Hub",                                                      // INITIAL LOGISTICS DOCK STATUS
                     paymentRef: payRef || null,                                                     // PAYMENT REFERENCE CODE
                     bookedByUid: bookedByUid,
@@ -1490,6 +1508,7 @@
             autoTrackingNo = (typeof generateTrackingNo === "function") ? generateTrackingNo() : ("TRK-" + Math.floor(2000 + Math.random() * 7999));
             document.getElementById("liveGeneratedTracking").innerText = autoTrackingNo;
             document.getElementById("stickerTracking").innerText = autoTrackingNo;
+            lastCodAmountInput = "₱1,250.00";
             selectPaymentMethod("COD");
             updateLiveSticker();
         }
