@@ -281,22 +281,22 @@
                         <div class="timeline-step completed" id="tStep1">
                             <div class="step-node">1</div>
                             <div class="step-title">Manifested</div>
-                            <div class="step-time">08:15 AM Hub</div>
+                            <div class="step-time">Arrived at Hub</div>
                         </div>
                         <div class="timeline-step completed" id="tStep2">
                             <div class="step-node">2</div>
                             <div class="step-title">Sorting Center</div>
-                            <div class="step-time">10:30 AM Passed</div>
+                            <div class="step-time">Sorting Queue</div>
                         </div>
                         <div class="timeline-step active" id="tStep3">
                             <div class="step-node">3</div>
                             <div class="step-title">With Courier</div>
-                            <div class="step-time">01:45 PM In Transit</div>
+                            <div class="step-time">Out for Delivery</div>
                         </div>
                         <div class="timeline-step" id="tStep4">
                             <div class="step-node">4</div>
                             <div class="step-title">Delivered</div>
-                            <div class="step-time">Pending Sign</div>
+                            <div class="step-time">Delivered &amp; Signed</div>
                         </div>
                     </div>
 
@@ -680,22 +680,7 @@
                         </div>
                     </div>
 
-                    <!-- 5. ESTIMATED DELIVERY DATE (EDD) PREVIEW -->
-                    <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                        <div>
-                            <div style="font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #166534; letter-spacing: 0.5px;">
-                                📅 Guaranteed Delivery SLA
-                            </div>
-                            <div style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin-top: 2px;">
-                                <span id="calcEstimatedDeliveryDate">Wed, Nov 18, 2026</span>
-                            </div>
-                        </div>
-                        <span id="calcEstimatedDeliverySla" style="font-size: 11px; font-weight: 700; background: #DCFCE7; color: #15803D; padding: 4px 9px; border-radius: 6px; border: 1px solid #86EFAC;">
-                            Next-Day Delivery (24-Hour Express Guarantee)
-                        </span>
-                    </div>
-
-                    <!-- 6. TERMS & CONDITIONS AGREEMENT -->
+                    <!-- 5. TERMS & CONDITIONS AGREEMENT -->
                     <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; margin-bottom: 16px;">
                         <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; color: #334155; line-height: 1.45;">
                             <input type="checkbox" id="newAgreeTerms" checked style="width: 17px; height: 17px; accent-color: #EA580C; cursor: pointer; margin-top: 2px;">
@@ -841,7 +826,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.7"></script>
+    <script src="app.js?v=4.9.8"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)
@@ -1144,7 +1129,7 @@
                             lineCap: 'round'
                         }).addTo(fleetRadarMap);
 
-                        routeSummary = `&bull; Est. <strong>${roadData.distanceKm} km</strong> (~${roadData.durationMins} mins)`;
+                        routeSummary = `&bull; Road Distance: <strong>${roadData.distanceKm} km</strong>`;
                     }
                 }
             } catch(err) {

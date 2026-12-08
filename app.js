@@ -2183,10 +2183,9 @@ function renderManifestTable() {
             locationDisplay = `<div><strong>${escapeHtml(p.city || "")}</strong><div style="font-size:10.5px; color:var(--text-muted); line-height:1.2; margin-top:2px;">${escapeHtml(p.addressDetails)}</div></div>`;
         }
 
-        // FORMATTED ITEM DETAILS WITH FRAGILE SURCHARGE, WEIGHT & EDD
+        // FORMATTED ITEM DETAILS WITH FRAGILE SURCHARGE & WEIGHT
         const fragileTag = p.isFragile ? `<span class="fragile-badge-pill" style="margin-left:4px;">⚠️ Fragile (+₱75)</span>` : '';
         const weightTag = `<div style="font-size:10px; color:var(--text-muted); margin-top:2px;">📦 ${escapeHtml(p.weightKg || 2.0)} kg &bull; ${escapeHtml(p.itemCount || 1)} pc(s)</div>`;
-        const eddTag = `<div style="font-size:10px; color:#059669; font-weight:700; margin-top:2px;">📅 Est: ${escapeHtml(p.estimatedDeliveryDate || 'Tomorrow')}</div>`;
 
         const stageIdx = getParcelWorkflowStageIndex(statusStr);
         const isDelivered = stageIdx === 4;
@@ -2207,7 +2206,6 @@ function renderManifestTable() {
             <td>
                 <div>${escapeHtml(p.package || "")} ${fragileTag}</div>
                 ${weightTag}
-                ${eddTag}
             </td>
             <td>${payBadge}</td>
             <td>
@@ -2579,14 +2577,6 @@ function updateBookingCalculations() {
         if (meterNotice) meterNotice.style.display = "none";
         if (submitBtn) submitBtn.disabled = false;
     }
-
-    // 3. ESTIMATED DELIVERY DATE (EDD) CALCULATION
-    const eddRes = calculateEstimatedDeliveryDate(new Date(), city, bgy);
-    const eddTextEl = document.getElementById("calcEstimatedDeliveryDate");
-    const eddSlaEl = document.getElementById("calcEstimatedDeliverySla");
-
-    if (eddTextEl) eddTextEl.innerText = eddRes.formattedDate;
-    if (eddSlaEl) eddSlaEl.innerText = eddRes.slaText;
 }
 
 // OPEN BOOKING MODAL FOR INTAKE OF NEW SHIPMENTS

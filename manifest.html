@@ -419,7 +419,7 @@
                   distances and highway routes from the central UB Lipa hub.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.7"></script>
+    <script src="app.js?v=4.9.8"></script>
 
     <script>
         // ============================================================================
@@ -591,10 +591,10 @@
                         const routeDistEl = document.getElementById("routeDistancePill");
                         const mapDistEl = document.getElementById("mapCanvasDistLabel");
                         if (routeDistEl) {
-                            routeDistEl.innerHTML = `🚗 Road Route: <strong>${roadData.distanceKm} km</strong> (~${roadData.durationMins} mins)`;
+                            routeDistEl.innerHTML = `🚗 Road Route: <strong>${roadData.distanceKm} km</strong>`;
                         }
                         if (mapDistEl) {
-                            mapDistEl.innerText = `${roadData.distanceKm} km (${roadData.durationMins}m)`;
+                            mapDistEl.innerText = `${roadData.distanceKm} km`;
                         }
                         if (customPinnedCoords) {
                             customPinnedCoords.roadDistanceKm = roadData.distanceKm;
@@ -623,7 +623,7 @@
             if (routeDistEl) {
                 routeDistEl.innerHTML = isManualPin 
                     ? `🎯 Custom Pin: <strong>${dist} km</strong> (Calculating road...)`
-                    : `⚡ Est. Distance: <strong>${dist} km</strong> (Calculating road...)`;
+                    : `⚡ Distance: <strong>${dist} km</strong> (Calculating road...)`;
             }
             if (mapDistEl) mapDistEl.innerText = `${dist} km`;
 
@@ -924,7 +924,7 @@
                 const mapDistEl = document.getElementById("mapCanvasDistLabel");
 
                 if (routeDestEl) routeDestEl.innerText = destText;
-                if (routeDistEl) routeDistEl.innerHTML = `⚡ Est. Distance: <strong>${dist} km</strong> from Hub`;
+                if (routeDistEl) routeDistEl.innerHTML = `⚡ Distance: <strong>${dist} km</strong> from Hub`;
                 if (mapDestEl) mapDestEl.innerText = destText;
                 if (mapDistEl) mapDistEl.innerText = `${dist} km`;
 

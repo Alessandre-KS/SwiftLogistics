@@ -495,14 +495,10 @@
                 </div>
 
                 <!-- ROUTE METRICS PILLS -->
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0;">
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 14px 0;">
                     <div class="dir-metric-box">
                         <span class="dir-metric-val" id="dirModalDistance">1.5 km</span>
                         <span class="dir-metric-lbl">Distance from Hub</span>
-                    </div>
-                    <div class="dir-metric-box">
-                        <span class="dir-metric-val" id="dirModalDuration">~6 mins</span>
-                        <span class="dir-metric-lbl">Est. Travel Time</span>
                     </div>
                     <div class="dir-metric-box">
                         <span class="dir-metric-val font-mono" id="dirModalCod" style="color: #C2410C;">₱0.00</span>
@@ -560,7 +556,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.9.7"></script>
+    <script src="app.js?v=4.9.8"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -1143,7 +1139,7 @@
                             driverRoutePolyline.setLatLngs(roadData.latLngs);
                             const totalKmEl = document.getElementById("driverRouteTotalKm");
                             if (totalKmEl) {
-                                totalKmEl.innerText = `${roadData.distanceKm} km (~${roadData.durationMins}m)`;
+                                totalKmEl.innerText = `${roadData.distanceKm} km`;
                             }
                         }
                     }).catch(() => {});
@@ -1482,7 +1478,7 @@
                                     </button>
                                 </div>
                                 <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                                    📦 ${escCard(p.package || 'Standard Courier Package')} &bull; <strong>${escCard(p.weightKg || 2.0)} kg</strong> (${escCard(p.itemCount || 1)} pc) &bull; <span style="color: #047857; font-weight: 700;">📅 Est: ${escCard(p.estimatedDeliveryDate || 'Today')}</span>
+                                    📦 ${escCard(p.package || 'Standard Courier Package')} &bull; <strong>${escCard(p.weightKg || 2.0)} kg</strong> (${escCard(p.itemCount || 1)} pc)
                                 </div>
 
                                 <div class="card-landmark-tag">
@@ -2031,7 +2027,6 @@
             }
 
             const dist = parcel.distanceKm != null ? parcel.distanceKm : (typeof getDistanceFromHub === "function" ? getDistanceFromHub(lat, lng) : 0);
-            const estMins = Math.max(3, Math.round(dist * 2.2));
 
             // Populate modal fields
             document.getElementById("dirModalTrackingNo").innerText = parcel.trackingNo;
@@ -2056,7 +2051,6 @@
             document.getElementById("dirModalLandmarks").innerText = landmarkText;
 
             document.getElementById("dirModalDistance").innerText = `${dist} km`;
-            document.getElementById("dirModalDuration").innerText = `~${estMins} mins`;
             document.getElementById("dirModalCod").innerText = parcel.cod || "₱0.00";
 
             // Direct Google Maps GPS navigation link
