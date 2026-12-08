@@ -4,12 +4,37 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TripwireJS — Enterprise Threat Containment Console</title>
-    <link rel="stylesheet" href="style.css?v=5.1.0">
+    <link rel="stylesheet" href="style.css?v=5.2.0">
 </head>
 <body>
 
+    <!-- ADMIN SOC AUTHENTICATION GATE OVERLAY -->
+    <div id="socAuthGateOverlay" class="soc-auth-gate">
+        <div class="soc-auth-card">
+            <div class="soc-auth-header">
+                <div class="brand-badge" style="margin: 0 auto 12px auto;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <h2 class="soc-auth-title">TripwireJS Security Operations Center</h2>
+                <p class="soc-auth-sub">Authorized Administrator Access Required &bull; SwiftLogistics Branch #04</p>
+            </div>
+            <form id="socAuthForm" class="soc-auth-form" onsubmit="handleSocGateUnlock(event)">
+                <div class="soc-field">
+                    <label for="socGateEmail">Administrator Email</label>
+                    <input type="email" id="socGateEmail" placeholder="jeff@swiftlogistics.ph" value="" autocomplete="username" required>
+                </div>
+                <div class="soc-field">
+                    <label for="socGatePasskey">Administrator Passkey</label>
+                    <input type="password" id="socGatePasskey" placeholder="Enter administrator passkey..." value="" autocomplete="current-password" required>
+                </div>
+                <div id="socGateError" class="soc-auth-error" style="display: none;"></div>
+                <button type="submit" class="btn soc-auth-btn">🔓 Authenticate Admin SOC</button>
+            </form>
+        </div>
+    </div>
+
     <!-- TOP NAVIGATION BAR -->
-    <header class="top-nav">
+    <header class="top-nav" id="socTopNav" style="display: none;">
         <div class="nav-brand">
             <div class="brand-badge" id="brandBadge">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -43,10 +68,13 @@
                 <span class="user-avatar-tag">BJ</span>
                 <span class="user-name">Bossing Jeff (Administrator)</span>
             </div>
+            <button type="button" class="btn btn-sm btn-outline" onclick="lockSocConsole()" title="Lock TripwireJS Admin SOC">
+                🔒 Lock SOC
+            </button>
         </div>
     </header>
 
-    <main class="main-container">
+    <main class="main-container" id="socMainContainer" style="display: none;">
 
         <!-- INCIDENT / STATUS BANNER -->
         <section id="heroBanner" class="hero-alert-banner hero-safe-banner">
@@ -770,6 +798,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=2.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=5.1.0"></script>
+    <script src="app.js?v=5.2.0"></script>
 </body>
 </html>

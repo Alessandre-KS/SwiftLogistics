@@ -265,7 +265,7 @@
          DELIVERY CONFIRMATION & PROOF OF DELIVERY (POD) MODAL
          ==================================================================== -->
     <div id="driverProofModal" class="modal-overlay hidden" style="display: none;">
-        <div class="modal-content-card" style="max-width: 480px;">
+        <div class="modal-content-card" style="max-width: 480px; max-height: 92vh; overflow-y: auto;">
             <div class="modal-header-bar">
                 <div class="modal-title-wrap">
                     <div class="modal-icon-badge" style="background: #ECFDF5; color: #059669;">✓</div>
@@ -300,6 +300,43 @@
                 <div class="form-group-row">
                     <label class="form-label-custom">Received By (Recipient / Representative) *</label>
                     <input type="text" id="proofModalReceivedBy" class="form-input-custom" placeholder="Name of person who received package..." required>
+                </div>
+
+                <div class="form-group-row">
+                    <label class="form-label-custom">Photo Proof of Delivery (Evidence) *</label>
+                    <div id="proofCameraActions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" class="btn-courier-sm btn-courier-outline" onclick="startProofCamera()" style="flex: 1; justify-content: center; font-weight: 700;">
+                            📷 Open Camera
+                        </button>
+                        <button type="button" class="btn-courier-sm btn-courier-outline" onclick="document.getElementById('proofPhotoFileInput').click()" style="flex: 1; justify-content: center; font-weight: 700;">
+                            📁 Upload / Native Cam
+                        </button>
+                    </div>
+                    <input type="file" id="proofPhotoFileInput" accept="image/*" style="display: none;" onchange="handleProofPhotoFile(this)">
+
+                    <div id="proofCameraBox" style="display: none; margin-top: 10px; padding: 10px; background: #0F172A; border-radius: 8px; text-align: center;">
+                        <video id="proofCameraVideo" playsinline autoplay muted style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; background: #000; display: block;"></video>
+                        <div id="proofCameraStatus" style="font-size: 11px; color: #CBD5E1; margin-top: 6px; font-weight: 600;">Initializing rear camera...</div>
+                        <div style="display: flex; gap: 8px; margin-top: 8px;">
+                            <button type="button" class="btn-courier-primary" onclick="captureProofPhoto()" style="flex: 1; justify-content: center; background: #059669;">
+                                📸 Capture Photo
+                            </button>
+                            <button type="button" class="btn-courier-sm btn-courier-outline" onclick="stopProofCamera()" style="background: #FFFFFF;">
+                                Cancel Camera
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="proofPhotoPreviewBox" style="display: none; margin-top: 10px; padding: 10px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px;">
+                        <img id="proofPhotoPreviewImg" alt="Captured delivery evidence" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; border: 2px solid #10B981; display: block;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                            <span id="proofPhotoMeta" style="font-size: 11px; font-weight: 700; color: #047857;">✓ Photo captured</span>
+                            <div style="display: flex; gap: 6px;">
+                                <button type="button" class="btn-courier-sm btn-courier-outline" onclick="clearProofPhoto(true)" style="padding: 4px 8px; font-size: 11px;">🔄 Retake</button>
+                                <button type="button" class="btn-courier-sm btn-courier-outline" onclick="clearProofPhoto(false)" style="padding: 4px 8px; font-size: 11px; color: #DC2626; border-color: #FECACA;">✕ Remove</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-group-row">
@@ -370,6 +407,31 @@
                     <button type="button" class="btn-courier-primary" id="btnSubmitAttempt" onclick="submitDeliveryAttempt()" style="background: #EA580C;">
                         Log Failed Attempt
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================
+         POD PHOTO EVIDENCE LIGHTBOX MODAL (REUSES APP.JS CONTROLLER)
+         ==================================================================== -->
+    <div id="podPhotoLightboxModal" class="modal-overlay hidden" style="display: none; z-index: 9999;" onclick="if(event.target===this) closePodPhotoLightbox();">
+        <div class="modal-content-card" style="max-width: 620px; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-header-bar">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon-badge" style="background: #ECFDF5; color: #059669;">📸</div>
+                    <div>
+                        <h3 class="modal-title-text" id="podLightboxTitle">POD Evidence</h3>
+                        <p class="modal-subtitle-text">Captured field handoff verification image</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closePodPhotoLightbox()">&times;</button>
+            </div>
+            <div class="modal-body-pad">
+                <img id="podLightboxImg" alt="Proof of delivery evidence" style="width: 100%; max-height: 65vh; object-fit: contain; border-radius: 8px; background: #0F172A; display: block;">
+                <div id="podLightboxMeta" style="font-size: 12px; color: var(--text-muted); margin-top: 10px; line-height: 1.45;"></div>
+                <div class="modal-footer-bar" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end;">
+                    <button type="button" class="btn-courier-sm btn-courier-outline" onclick="closePodPhotoLightbox()">Close</button>
                 </div>
             </div>
         </div>
@@ -498,7 +560,7 @@
                   touch zoom/pinch gestures on courier smartphones.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.6.0"></script>
+    <script src="app.js?v=4.8.0"></script>
 
     <!-- DRIVER RUN-SHEET CONTROLLER -->
     <script>
@@ -1426,9 +1488,14 @@
 
                             <div>
                                 ${isDelivered ? `
-                                    <span style="font-size: 12px; font-weight: 700; color: #059669; display: inline-flex; align-items: center; gap: 6px;">
-                                        ✓ Remitted to Lipa Branch Counter
-                                    </span>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
+                                        ${typeof p.proofPhoto === "string" && p.proofPhoto.startsWith("data:image/") ? `
+                                            <button type="button" class="btn-house-directions" style="padding: 4px 10px; font-size: 11px;" onclick="openPodPhotoLightbox('${p.trackingNo}')">📷 View Evidence</button>
+                                        ` : ''}
+                                        <span style="font-size: 12px; font-weight: 700; color: #059669; display: inline-flex; align-items: center; gap: 6px;">
+                                            ✓ Remitted to Lipa Branch Counter
+                                        </span>
+                                    </div>
                                 ` : isFailedMax ? `
                                     <span style="font-size: 12px; font-weight: 700; color: #DC2626; display: inline-flex; align-items: center; gap: 6px;">
                                         📦 Consignment Flagged: Return to Lipa Hub
@@ -1487,6 +1554,210 @@
             renderDriverRunSheet();
         }
 
+        let proofCameraStream = null;
+        let proofCameraRequestId = 0;
+        let lastProofCaptureSource = "camera";
+        let capturedProofPhotoDataUrl = null;
+        let capturedProofTimestamp = null;
+
+        // COMPRESS CAPTURED / UPLOADED IMAGE & STAMP TIMESTAMP FORENSIC BANNER
+        function compressProofImageToDataUrl(sourceEl, srcW, srcH, trackingNo) {
+            if (!srcW || !srcH) return null;
+            const maxDim = 640;
+            const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+            const targetW = Math.max(1, Math.round(srcW * scale));
+            const targetH = Math.max(1, Math.round(srcH * scale));
+
+            const canvas = document.createElement("canvas");
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return null;
+
+            ctx.drawImage(sourceEl, 0, 0, targetW, targetH);
+
+            // Forensic overlay stamp at bottom edge (clamped for tiny strips)
+            const bannerH = Math.min(26, Math.max(12, Math.round(targetH * 0.16)));
+            const bannerY = Math.max(0, targetH - bannerH);
+            const fontSize = Math.max(9, Math.min(11, bannerH - 8));
+            ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+            ctx.fillRect(0, bannerY, targetW, bannerH);
+            ctx.fillStyle = "#FFFFFF";
+            ctx.font = `bold ${fontSize}px monospace, sans-serif`;
+            const stampText = `${trackingNo || "TRK"} • ${new Date().toLocaleString()} • Branch #04 POD`;
+            const textY = Math.max(fontSize, targetH - Math.round((bannerH - fontSize) / 2) - 2);
+            ctx.fillText(stampText, 8, textY, Math.max(1, targetW - 16));
+
+            let dataUrl = canvas.toDataURL("image/jpeg", 0.65);
+            if (dataUrl.length > 180000) {
+                dataUrl = canvas.toDataURL("image/jpeg", 0.45);
+            }
+            return dataUrl;
+        }
+
+        async function startProofCamera() {
+            stopProofCamera();
+            const reqId = ++proofCameraRequestId;
+            const camBox = document.getElementById("proofCameraBox");
+            const video = document.getElementById("proofCameraVideo");
+            const statusEl = document.getElementById("proofCameraStatus");
+            const previewBox = document.getElementById("proofPhotoPreviewBox");
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast("Live camera unavailable here. Tap 'Upload / Native Cam' to take or pick a photo.", "warning");
+                return;
+            }
+
+            if (previewBox) previewBox.style.display = "none";
+            if (camBox) camBox.style.display = "block";
+            if (statusEl) statusEl.innerText = "Requesting camera access...";
+
+            try {
+                let stream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                        audio: false
+                    });
+                } catch (constraintErr) {
+                    const fallbackErrors = ["OverconstrainedError", "NotFoundError", "ConstraintNotSatisfiedError"];
+                    if (constraintErr && fallbackErrors.includes(constraintErr.name)) {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: true,
+                            audio: false
+                        });
+                    } else {
+                        throw constraintErr;
+                    }
+                }
+
+                // Prevent hardware leak if modal closed or camera stopped while prompt was pending
+                if (reqId !== proofCameraRequestId || !pendingDeliverTracking) {
+                    try {
+                        stream.getTracks().forEach(t => t.stop());
+                    } catch (_) {}
+                    return;
+                }
+
+                proofCameraStream = stream;
+                if (video) {
+                    video.srcObject = proofCameraStream;
+                    await video.play();
+                }
+                if (statusEl) statusEl.innerText = "Point camera at package/recipient handoff & tap Capture Photo.";
+            } catch (err) {
+                if (err && err.name === "AbortError" && reqId !== proofCameraRequestId) {
+                    return;
+                }
+                stopProofCamera();
+                showToast("Camera permission denied or unavailable. Use 'Upload / Native Cam' instead.", "warning");
+            }
+        }
+
+        function stopProofCamera() {
+            proofCameraRequestId++;
+            if (proofCameraStream) {
+                try {
+                    proofCameraStream.getTracks().forEach(t => t.stop());
+                } catch (_) {}
+                proofCameraStream = null;
+            }
+            const video = document.getElementById("proofCameraVideo");
+            if (video) video.srcObject = null;
+            const camBox = document.getElementById("proofCameraBox");
+            if (camBox) camBox.style.display = "none";
+        }
+
+        function showCapturedProofPreview() {
+            const previewBox = document.getElementById("proofPhotoPreviewBox");
+            const imgEl = document.getElementById("proofPhotoPreviewImg");
+            const metaEl = document.getElementById("proofPhotoMeta");
+            if (!capturedProofPhotoDataUrl || !previewBox || !imgEl) return;
+
+            imgEl.src = capturedProofPhotoDataUrl;
+            if (metaEl) {
+                const kb = Math.max(1, Math.round((capturedProofPhotoDataUrl.length * 0.75) / 1024));
+                const timeStr = capturedProofTimestamp ? new Date(capturedProofTimestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
+                metaEl.innerText = `✓ Photo captured (${kb} KB • ${timeStr})`;
+            }
+            previewBox.style.display = "block";
+        }
+
+        function captureProofPhoto() {
+            const video = document.getElementById("proofCameraVideo");
+            if (!video || !video.videoWidth || !video.videoHeight) {
+                showToast("Camera feed is still warming up. Please wait a moment.", "warning");
+                return;
+            }
+            const compressed = compressProofImageToDataUrl(video, video.videoWidth, video.videoHeight, pendingDeliverTracking || "TRK");
+            if (!compressed) {
+                showToast("Could not capture image frame. Please try again.", "warning");
+                return;
+            }
+            lastProofCaptureSource = "camera";
+            capturedProofPhotoDataUrl = compressed;
+            capturedProofTimestamp = new Date().toISOString();
+            stopProofCamera();
+            showCapturedProofPreview();
+        }
+
+        function handleProofPhotoFile(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            if (!file.type || !file.type.startsWith("image/")) {
+                showToast("Please select a valid image file.", "warning");
+                inputEl.value = "";
+                return;
+            }
+            const reader = new FileReader();
+            reader.onerror = function() {
+                showToast("Could not read selected image. Please try another photo format (JPG/PNG).", "warning");
+                if (inputEl) inputEl.value = "";
+            };
+            reader.onload = function(evt) {
+                const img = new Image();
+                img.onerror = function() {
+                    showToast("Could not read selected image. Please try another photo format (JPG/PNG).", "warning");
+                    if (inputEl) inputEl.value = "";
+                };
+                img.onload = function() {
+                    const compressed = compressProofImageToDataUrl(img, img.naturalWidth || img.width, img.naturalHeight || img.height, pendingDeliverTracking || "TRK");
+                    if (!compressed) {
+                        showToast("Could not process selected photo.", "warning");
+                        return;
+                    }
+                    lastProofCaptureSource = "file";
+                    capturedProofPhotoDataUrl = compressed;
+                    capturedProofTimestamp = new Date().toISOString();
+                    stopProofCamera();
+                    showCapturedProofPreview();
+                };
+                img.src = evt.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearProofPhoto(reopenCam = false) {
+            const prevSource = lastProofCaptureSource;
+            capturedProofPhotoDataUrl = null;
+            capturedProofTimestamp = null;
+            const previewBox = document.getElementById("proofPhotoPreviewBox");
+            const imgEl = document.getElementById("proofPhotoPreviewImg");
+            const fileInput = document.getElementById("proofPhotoFileInput");
+            if (imgEl) imgEl.removeAttribute("src");
+            if (previewBox) previewBox.style.display = "none";
+            if (fileInput) fileInput.value = "";
+            if (reopenCam) {
+                if (prevSource === "file" && fileInput) {
+                    fileInput.click();
+                } else {
+                    startProofCamera();
+                }
+            }
+        }
+
+        window.addEventListener("beforeunload", stopProofCamera);
+
         // ============================================================================
         // OPEN DELIVERY CONFIRMATION & PROOF OF DELIVERY (POD) MODAL
         // PURPOSE:  Pre-populates consignment details, customer name, and COD collection
@@ -1504,7 +1775,10 @@
                 return;
             }
 
-            // STEP 2: STORE TRACKING NUMBER IN PENDING VARIABLE FOR SUBMISSION
+            // STEP 2: RESET PRIOR CAMERA/PHOTO STATE & STORE TRACKING NUMBER
+            stopProofCamera();
+            clearProofPhoto(false);
+            lastProofCaptureSource = "camera";
             pendingDeliverTracking = trackingNo;
 
             // STEP 3: BIND RECIPIENT DATA INTO MODAL FIELDS
@@ -1514,6 +1788,8 @@
             document.getElementById("proofModalAddress").innerText = `📍 ${fullProofAddr}`;
             document.getElementById("proofModalCodDisplay").value = parcel.cod || "₱0.00";
             document.getElementById("proofModalReceivedBy").value = parcel.name;
+            const remarksEl = document.getElementById("proofModalRemarks");
+            if (remarksEl) remarksEl.value = "Signed and handed over to recipient in good condition.";
 
             // STEP 4: DISPLAY MODAL OVERLAY
             const m = document.getElementById("driverProofModal");
@@ -1525,6 +1801,8 @@
 
         // CLOSE DELIVERY PROOF MODAL AND RESET PENDING STATE
         function closeDriverProofModal() {
+            stopProofCamera();
+            clearProofPhoto(false);
             const m = document.getElementById("driverProofModal");
             if (m) {
                 m.style.display = "none";
@@ -1539,14 +1817,20 @@
         //           records COD cash collected, and updates Cloud Firestore /parcels.
         // ============================================================================
         async function submitDeliveryProof() {
-            // STEP 1: VERIFY PENDING TRACKING NUMBER & RECIPIENT NAME ARE VALID
+            // STEP 1: VERIFY PENDING TRACKING NUMBER, RECIPIENT NAME & EVIDENCE PHOTO
             if (!pendingDeliverTracking) return;
             const receivedBy = (document.getElementById("proofModalReceivedBy")?.value || "").trim();
             if (!receivedBy) {
                 showToast("Please enter the name of the person who received the package.", "warning");
                 return;
             }
+            if (!capturedProofPhotoDataUrl || !capturedProofPhotoDataUrl.startsWith("data:image/")) {
+                showToast("Please capture or upload a delivery evidence photo before confirming POD.", "warning");
+                return;
+            }
             const proofRemarks = (document.getElementById("proofModalRemarks")?.value || "").trim();
+            const photoData = capturedProofPhotoDataUrl;
+            const photoCapturedAt = capturedProofTimestamp || new Date().toISOString();
 
             const btn = document.getElementById("btnConfirmDeliveryProof");
             btn.disabled = true;
@@ -1559,6 +1843,8 @@
                     parcel.status = "Delivered";
                     parcel.deliveryStarted = false;
                     parcel.deliveryStartedAt = null;
+                    parcel.proofPhoto = photoData;
+                    parcel.proofCapturedAt = photoCapturedAt;
                 }
                 if (activeInRouteTracking === tracking) {
                     activeInRouteTracking = null;
@@ -1572,12 +1858,12 @@
                     driverToUse.name,
                     driverToUse.vehicleType,
                     driverToUse.uid || driverToUse.id,
-                    { receivedBy, proofRemarks }
+                    { receivedBy, proofRemarks, proofPhoto: photoData, proofCapturedAt: photoCapturedAt }
                 );
 
                 // STEP 3: CLOSE MODAL DIALOG & DISPLAY CONFIRMATION TOAST
                 closeDriverProofModal();
-                showToast(`Consignment ${tracking} marked as Delivered! COD collected: ${parcel?.cod || '₱0.00'}`);
+                showToast(`Consignment ${tracking} marked as Delivered with photo evidence! COD collected: ${parcel?.cod || '₱0.00'}`);
                 renderDriverRunSheet();
 
                 // STEP 4: BROADCAST UPDATED REMAINING STOPS TO FLEET RADAR

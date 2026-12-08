@@ -1058,7 +1058,12 @@ function getLocalParcels() {
 function saveLocalParcels(data) {
     try {
         localStorage.setItem("swift_parcels_db", JSON.stringify(data));
-    } catch (e) {}
+    } catch (e) {
+        try {
+            const lite = Array.isArray(data) ? data.map(({ proofPhoto, ...rest }) => rest) : data;
+            localStorage.setItem("swift_parcels_db", JSON.stringify(lite));
+        } catch (_) {}
+    }
 }
 
 // LOAD PARCELS FROM LOCALSTORAGE AND SYNCHRONIZE WITH CLOUD FIRESTORE
@@ -1137,6 +1142,12 @@ function listenToParcelsCloudSync() {
                     saveLocalParcels(parcelsList);
                     if (typeof renderManifestTable === "function") renderManifestTable();
                     if (typeof renderDriverRunSheet === "function") renderDriverRunSheet();
+                    if (currentSelectedTracking) {
+                        const updatedSelected = parcelsList.find(p => p.trackingNo === currentSelectedTracking);
+                        if (updatedSelected && typeof renderParcelResultCard === "function") {
+                            renderParcelResultCard(updatedSelected);
+                        }
+                    }
                     window.dispatchEvent(new CustomEvent("swift_parcels_cloud_synced", { detail: parcelsList }));
                 }
             }, (err) => {
@@ -1275,11 +1286,21 @@ async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = 
             item.deliveredAt = (extraFields && extraFields.deliveredAt) || new Date().toISOString();
             if (extraFields && extraFields.receivedBy) item.receivedBy = extraFields.receivedBy;
             if (extraFields && extraFields.proofRemarks !== undefined) item.proofRemarks = extraFields.proofRemarks;
+            if (extraFields && typeof extraFields.proofPhoto === "string" && extraFields.proofPhoto.startsWith("data:image/")) {
+                item.proofPhoto = extraFields.proofPhoto;
+            }
+            if (extraFields && extraFields.proofCapturedAt) {
+                item.proofCapturedAt = extraFields.proofCapturedAt;
+            }
         }
         if (assignedDriver) {
             item.assignedDriver = assignedDriver;                               // ASSIGN DESIGNATED FIELD COURIER NAME
             item.driverVehicle = driverVehicle;                                 // RECORD ASSIGNED TRANSPORT VEHICLE
             item.assignedDriverId = assignedDriverId;                           // RECORD ASSIGNED DRIVER STAFF IDENTIFIER
+        } else if (extraFields && extraFields.clearDriver) {
+            item.assignedDriver = "";
+            item.driverVehicle = "";
+            item.assignedDriverId = "";
         }
         saveLocalParcels(parcelsList);                                          // CACHE UPDATED RECORD IN LOCAL STORAGE
         window.dispatchEvent(new CustomEvent("swift_parcels_updated", { detail: parcelsList }));
@@ -1296,6 +1317,10 @@ async function updateParcelStatusRecord(trackingNo, newStatus, assignedDriver = 
                     updatePayload.assignedDriver = assignedDriver;              // FIELD COURIER NAME
                     updatePayload.driverVehicle = driverVehicle;                // TRANSPORT VEHICLE CLASSIFICATION
                     if (assignedDriverId) updatePayload.assignedDriverId = assignedDriverId; // DRIVER USER ID
+                } else if (extraFields && extraFields.clearDriver) {
+                    updatePayload.assignedDriver = "";
+                    updatePayload.driverVehicle = "";
+                    updatePayload.assignedDriverId = "";
                 }
                 await db.collection("parcels").doc(trackingNo).set(updatePayload, { merge: true }); // MERGE TO FIRESTORE
             } catch (e) {
@@ -1687,59 +1712,148 @@ function lookupParcel(query, showAlert = false) {
     );
 
     if (found) {
-        currentSelectedTracking = found.trackingNo;
-        const noCard = document.getElementById("noParcelSelectedCard");
-        const resCard = document.getElementById("parcelResultCard");
-        if (noCard) noCard.style.display = "none";
-        if (resCard) resCard.style.display = "block";
-
-        const elTrack = document.getElementById("cardTrackingNo");
-        const elName = document.getElementById("cardCustomerName");
-        const elPhone = document.getElementById("cardCustomerPhone");
-        const elCity = document.getElementById("cardCustomerCity");
-        const elPkg = document.getElementById("cardPackageDetails");
-        const elCod = document.getElementById("cardCod");
-        const elBadge = document.getElementById("cardStatusBadge");
-
-        if (elTrack) elTrack.innerText = found.trackingNo;
-        if (elName) elName.innerText = found.name;
-        if (elPhone) elPhone.innerText = found.phone;
-
-        let displayLoc = found.city;
-        if (found.barangay) displayLoc = `${found.barangay}, ${displayLoc}`;
-        if (found.addressDetails) displayLoc += ` • ${found.addressDetails}`;
-        if (found.landmarks) displayLoc += ` (Note: ${found.landmarks})`;
-        if (elCity) elCity.innerText = displayLoc;
-
-        if (elPkg) elPkg.innerText = found.package;
-        const pmLabel = (found.paymentMethod || "COD").toUpperCase();
-        if (elCod) elCod.innerText = `${pmLabel}: ${found.cod}`;
-        if (elBadge) elBadge.innerText = found.status;
-        const elAssignedDriver = document.getElementById("cardAssignedDriver");
-        if (elAssignedDriver) {
-            if (found.assignedDriver) {
-                const isOut = (found.status || "").includes("Out for Delivery");
-                elAssignedDriver.innerHTML = `
-                    <span style="display:inline-flex; align-items:center; gap:4px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; padding:2px 8px; border-radius:12px;">
-                        ${getVehicleEmoji(found.driverVehicle)} <strong>${found.assignedDriver}</strong> (${found.driverVehicle || 'Motorcycle'})
-                    </span>
-                    ${isOut ? `
-                        <button class="btn-table-track" style="margin-left:6px;" onclick="focusDriverLocationByParcel('${found.trackingNo}')" title="View live driver location on Fleet Radar">
-                            📍 Live Driver GPS
-                        </button>
-                    ` : ''}
-                `;
-            } else {
-                const isWaiting = (found.status || "").includes("Waiting") || (!found.assignedDriver && !found.assignedDriverId);
-                elAssignedDriver.innerHTML = isWaiting
-                    ? `<span style="color:#D97706; font-weight:600; font-size:11px;">⚠️ Waiting to be Assigned to Driver</span>`
-                    : `<span style="color:#94A3B8; font-weight:500; font-size:10.5px;">Courier: Unassigned</span>`;
-            }
-        }
-        updateTimeline(found.status);
+        renderParcelResultCard(found);
     } else if (showAlert) {
         showToast(`No parcel found matching "${query}".`, "warning");
     }
+}
+
+// POPULATE CONSIGNMENT WAYBILL INSPECTION CARD (CALLED BY LOOKUP & LIVE SYNC)
+function renderParcelResultCard(found) {
+    if (!found) return;
+    currentSelectedTracking = found.trackingNo;
+    const noCard = document.getElementById("noParcelSelectedCard");
+    const resCard = document.getElementById("parcelResultCard");
+    if (noCard) noCard.style.display = "none";
+    if (resCard) resCard.style.display = "block";
+
+    const elTrack = document.getElementById("cardTrackingNo");
+    const elName = document.getElementById("cardCustomerName");
+    const elPhone = document.getElementById("cardCustomerPhone");
+    const elCity = document.getElementById("cardCustomerCity");
+    const elPkg = document.getElementById("cardPackageDetails");
+    const elCod = document.getElementById("cardCod");
+    const elBadge = document.getElementById("cardStatusBadge");
+
+    if (elTrack) elTrack.innerText = found.trackingNo;
+    if (elName) elName.innerText = found.name;
+    if (elPhone) elPhone.innerText = found.phone;
+
+    let displayLoc = found.city;
+    if (found.barangay) displayLoc = `${found.barangay}, ${displayLoc}`;
+    if (found.addressDetails) displayLoc += ` • ${found.addressDetails}`;
+    if (found.landmarks) displayLoc += ` (Note: ${found.landmarks})`;
+    if (elCity) elCity.innerText = displayLoc;
+
+    if (elPkg) elPkg.innerText = found.package;
+    const pmLabel = (found.paymentMethod || "COD").toUpperCase();
+    if (elCod) elCod.innerText = `${pmLabel}: ${found.cod}`;
+    if (elBadge) elBadge.innerText = found.status;
+    const elAssignedDriver = document.getElementById("cardAssignedDriver");
+    if (elAssignedDriver) {
+        if (found.assignedDriver) {
+            const isOut = (found.status || "").includes("Out for Delivery");
+            elAssignedDriver.innerHTML = `
+                <span style="display:inline-flex; align-items:center; gap:4px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; padding:2px 8px; border-radius:12px;">
+                    ${getVehicleEmoji(found.driverVehicle)} <strong>${found.assignedDriver}</strong> (${found.driverVehicle || 'Motorcycle'})
+                </span>
+                ${isOut ? `
+                    <button class="btn-table-track" style="margin-left:6px;" onclick="focusDriverLocationByParcel('${found.trackingNo}')" title="View live driver location on Fleet Radar">
+                        📍 Live Driver GPS
+                    </button>
+                ` : ''}
+            `;
+        } else {
+            const isWaiting = (found.status || "").includes("Waiting") || (!found.assignedDriver && !found.assignedDriverId);
+            elAssignedDriver.innerHTML = isWaiting
+                ? `<span style="color:#D97706; font-weight:600; font-size:11px;">⚠️ Waiting to be Assigned to Driver</span>`
+                : `<span style="color:#94A3B8; font-weight:500; font-size:10.5px;">Courier: Unassigned</span>`;
+        }
+    }
+    updateTimeline(found.status);
+
+    // RENDER PROOF OF DELIVERY (POD) PHOTO EVIDENCE & METADATA IF DELIVERED
+    const podSection = document.getElementById("cardPodEvidenceSection");
+    if (podSection) {
+        const isDelivered = (found.status || "").includes("Delivered");
+        const hasPodInfo = Boolean(found.proofPhoto || found.receivedBy || found.deliveredAt || found.proofRemarks);
+        if (isDelivered && hasPodInfo) {
+            podSection.style.display = "block";
+            const elRecv = document.getElementById("cardPodReceivedBy");
+            const elTime = document.getElementById("cardPodTimestamp");
+            const elRem = document.getElementById("cardPodRemarks");
+            const elWrap = document.getElementById("cardPodPhotoWrap");
+            const elImg = document.getElementById("cardPodPhotoImg");
+            const elMissing = document.getElementById("cardPodPhotoMissing");
+
+            if (elRecv) elRecv.innerText = found.receivedBy || found.name || "Recipient";
+            const rawTs = found.proofCapturedAt || found.deliveredAt;
+            if (elTime) {
+                if (rawTs) {
+                    const d = new Date(rawTs);
+                    elTime.innerText = Number.isNaN(d.getTime()) ? String(rawTs) : d.toLocaleString();
+                } else {
+                    elTime.innerText = "Recorded";
+                }
+            }
+            if (elRem) elRem.innerText = found.proofRemarks || "Signed and handed over to recipient.";
+
+            if (typeof found.proofPhoto === "string" && found.proofPhoto.startsWith("data:image/")) {
+                if (elImg) elImg.src = found.proofPhoto;
+                if (elWrap) elWrap.style.display = "block";
+                if (elMissing) elMissing.style.display = "none";
+            } else {
+                if (elImg) elImg.removeAttribute("src");
+                if (elWrap) elWrap.style.display = "none";
+                if (elMissing) elMissing.style.display = "block";
+            }
+        } else {
+            podSection.style.display = "none";
+        }
+    }
+}
+
+// OPEN PROOF OF DELIVERY (POD) PHOTO LIGHTBOX VIEWER (USED IN INDEX.HTML & DRIVER.HTML)
+function openPodPhotoLightbox(trackingNo) {
+    const clean = (trackingNo || currentSelectedTracking || "").trim();
+    if (!clean) return;
+    if (!parcelsList || parcelsList.length === 0) {
+        parcelsList = getLocalParcels();
+    }
+    const parcel = parcelsList.find(p => p.trackingNo === clean);
+    if (!parcel || typeof parcel.proofPhoto !== "string" || !parcel.proofPhoto.startsWith("data:image/")) {
+        if (typeof showToast === "function") showToast("No POD photo evidence attached for this consignment.", "warning");
+        return;
+    }
+
+    const modal = document.getElementById("podPhotoLightboxModal");
+    const imgEl = document.getElementById("podLightboxImg");
+    const titleEl = document.getElementById("podLightboxTitle");
+    const metaEl = document.getElementById("podLightboxMeta");
+    if (!modal || !imgEl) return;
+
+    imgEl.src = parcel.proofPhoto;
+    if (titleEl) titleEl.innerText = `POD Evidence — ${parcel.trackingNo}`;
+    if (metaEl) {
+        const rawTs = parcel.proofCapturedAt || parcel.deliveredAt;
+        const tsText = rawTs ? (Number.isNaN(new Date(rawTs).getTime()) ? String(rawTs) : new Date(rawTs).toLocaleString()) : "Recorded";
+        const recvText = parcel.receivedBy || parcel.name || "Recipient";
+        const remText = parcel.proofRemarks || "Signed and handed over to recipient.";
+        metaEl.innerText = `Received by: ${recvText} • ${tsText} • Remarks: ${remText}`;
+    }
+
+    modal.style.display = "flex";
+    modal.classList.remove("hidden");
+}
+
+function closePodPhotoLightbox() {
+    const modal = document.getElementById("podPhotoLightboxModal");
+    const imgEl = document.getElementById("podLightboxImg");
+    if (modal) {
+        modal.style.display = "none";
+        modal.classList.add("hidden");
+    }
+    if (imgEl) imgEl.removeAttribute("src");
 }
 
 // QUICK-LOOKUP SHORTCUT TO POPULATE TRACKING CARD AND FOCUS ROUTE
@@ -1918,6 +2032,9 @@ function renderManifestTable() {
             <td style="text-align:right;">
                 <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px;" onclick="quickLookup('${p.trackingNo}', true)">Track</button>
                 <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px;" onclick="openUpdateStatusModal('${p.trackingNo}')">Dispatch</button>
+                ${(p.status || "").includes("Delivered") && typeof p.proofPhoto === "string" && p.proofPhoto.startsWith("data:image/") ? `
+                    <button class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:11.5px; margin-left:4px; color:#047857; border-color:#A7F3D0; background:#ECFDF5;" onclick="openPodPhotoLightbox('${p.trackingNo}')" title="View captured Proof of Delivery photo evidence">📷 Evidence</button>
+                ` : ''}
                 ${p.status.includes("Out for Delivery") && (p.assignedDriver || p.assignedDriverId) ? `
                     <button class="btn-table-track" style="margin-left:4px;" onclick="focusDriverLocationByParcel('${p.trackingNo}')" title="Locate courier live GPS on Fleet Radar">📍 Driver GPS</button>
                 ` : ''}
@@ -2489,7 +2606,7 @@ async function confirmStatusUpdate() {
     }
 
     // STEP 4: PERSIST UPDATED STATUS AND DRIVER TO FIRESTORE AND LOCAL STORAGE
-    await updateParcelStatusRecord(editingTrackingNo, newStatus, assignedDriver, driverVehicle, assignedDriverId);
+    await updateParcelStatusRecord(editingTrackingNo, newStatus, assignedDriver, driverVehicle, assignedDriverId, { clearDriver: !assignedDriver });
 
     // STEP 5: CLOSE MODAL, NOTIFY OPERATOR, AND RE-RENDER MANIFEST TABLE
     closeUpdateStatusModal();
@@ -2506,14 +2623,16 @@ async function confirmStatusUpdate() {
 // ============================================================================
 
 // DISPLAY A TEMPORARY FLOATING NOTIFICATION TOAST TO THE USER
+let appToastHideTimer = null;
 function showToast(message, type = "success") {
     const toast = document.getElementById("friendlyToast");
     if (!toast) return;
+    clearTimeout(appToastHideTimer);
     toast.innerText = message;
     toast.className = `toast ${type}`;
     toast.style.display = "block";
     toast.classList.remove("hidden");
-    setTimeout(() => {
+    appToastHideTimer = setTimeout(() => {
         toast.style.display = "none";
         toast.classList.add("hidden");
     }, 3000);

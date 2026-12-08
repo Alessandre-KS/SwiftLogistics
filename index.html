@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SwiftLogistics Hub — Branch Dispatch & Parcel Management</title>
-    <link rel="stylesheet" href="style.css?v=6.3.0">
+    <link rel="stylesheet" href="style.css?v=6.4.0">
     <!-- DEDICATED DISPATCH COUNTER WORKBENCH STYLESHEET -->
     <link rel="stylesheet" href="index.css?v=1.0.0">
     <!-- ====================================================================
@@ -324,6 +324,32 @@
                             <span class="parcel-field-label">Package Description & COD</span>
                             <div class="parcel-field-val" id="cardPackageDetails">---</div>
                             <span class="parcel-sub-note cod-note" id="cardCod">COD: ₱0.00</span>
+                        </div>
+                    </div>
+
+                    <!-- PROOF OF DELIVERY (POD) EVIDENCE PANEL -->
+                    <div id="cardPodEvidenceSection" style="display: none; margin-top: 16px; padding: 14px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                            <div style="font-size: 12.5px; font-weight: 800; color: #065F46;">
+                                📸 Proof of Delivery (POD) Evidence
+                            </div>
+                            <span style="font-size: 10.5px; font-weight: 800; color: #047857; background: #DCFCE7; border: 1px solid #86EFAC; padding: 2px 8px; border-radius: 12px;">
+                                VERIFIED HANDOFF
+                            </span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: start;">
+                            <div style="font-size: 12px; color: #1E293B; line-height: 1.55;">
+                                <div><strong>Received By:</strong> <span id="cardPodReceivedBy">---</span></div>
+                                <div><strong>Timestamp:</strong> <span id="cardPodTimestamp">---</span></div>
+                                <div><strong>Remarks:</strong> <span id="cardPodRemarks">---</span></div>
+                            </div>
+                            <div style="display: flex; flex-direction: column; align-items: flex-start;">
+                                <div id="cardPodPhotoWrap" style="display: none; cursor: pointer;" onclick="openPodPhotoLightbox(currentSelectedTracking)">
+                                    <img id="cardPodPhotoImg" alt="Proof of delivery photo" style="max-width: 220px; max-height: 130px; border-radius: 8px; border: 2px solid #10B981; object-fit: cover; display: block;">
+                                    <div style="font-size: 10.5px; color: #047857; font-weight: 700; margin-top: 4px;">🔍 Click photo to enlarge</div>
+                                </div>
+                                <div id="cardPodPhotoMissing" style="font-size: 11.5px; color: #64748B; font-style: italic;">No photo evidence attached</div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -759,6 +785,29 @@
         </div>
     </div>
 
+    <!-- POD PHOTO EVIDENCE LIGHTBOX MODAL -->
+    <div id="podPhotoLightboxModal" class="modal-overlay hidden" style="display: none; z-index: 9999;" onclick="if(event.target===this) closePodPhotoLightbox();">
+        <div class="modal-content-card" style="max-width: 620px; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-header-bar">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon-badge" style="background: #ECFDF5; color: #059669;">📸</div>
+                    <div>
+                        <h3 class="modal-title-text" id="podLightboxTitle">POD Evidence</h3>
+                        <p class="modal-subtitle-text">Captured field handoff verification image</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closePodPhotoLightbox()">&times;</button>
+            </div>
+            <div class="modal-body-pad">
+                <img id="podLightboxImg" alt="Proof of delivery evidence" style="width: 100%; max-height: 65vh; object-fit: contain; border-radius: 8px; background: #0F172A; display: block;">
+                <div id="podLightboxMeta" style="font-size: 12px; color: var(--text-muted); margin-top: 10px; line-height: 1.45;"></div>
+                <div class="modal-footer-bar" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end;">
+                    <button type="button" class="btn-courier-sm btn-courier-outline" onclick="closePodPhotoLightbox()">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- TOAST NOTIFICATION -->
     <div id="friendlyToast" class="toast hidden" style="display: none;"></div>
 
@@ -776,7 +825,7 @@
                   HTML pins (divIcon), and smoothly animates camera viewport.
          ==================================================================== -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="app.js?v=4.6.0"></script>
+    <script src="app.js?v=4.8.0"></script>
     <script>
         // ============================================================================
         // SECTION 1: DISPATCH DESK TERMINAL INITIALIZATION (ON DOM CONTENT LOADED)

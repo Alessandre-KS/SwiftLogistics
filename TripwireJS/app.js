@@ -1130,14 +1130,70 @@ function initRealtimeSync() {
     }
 }
 
-// INITIALIZE CONSOLE APPLICATION ON PAGE LOAD
-document.addEventListener("DOMContentLoaded", () => {
+const SOC_AUTH_STORAGE_KEY = "tripwire_soc_auth_v1";
+let socBooted = false;
+
+function bootSocConsole() {
+    const gate = document.getElementById("socAuthGateOverlay");
+    const nav = document.getElementById("socTopNav");
+    const main = document.getElementById("socMainContainer");
+    if (gate) gate.style.display = "none";
+    if (nav) nav.style.display = "flex";
+    if (main) main.style.display = "block";
+
+    if (socBooted) return;
+    socBooted = true;
     initDOMElements();
     loadProtectionSettings();
     initThresholdControls();
     switchState("before");
     initRealtimeSync();
     loadPendingRegistrations();
+}
+
+function handleSocGateUnlock(event) {
+    if (event) event.preventDefault();
+    const emailEl = document.getElementById("socGateEmail");
+    const passEl = document.getElementById("socGatePasskey");
+    const errEl = document.getElementById("socGateError");
+
+    const email = (emailEl ? emailEl.value : "").trim().toLowerCase();
+    const pass = (passEl ? passEl.value : "").trim();
+
+    if (email !== "jeff@swiftlogistics.ph" || pass !== "password123") {
+        if (errEl) {
+            errEl.innerText = "❌ Invalid administrator email or passkey.";
+            errEl.style.display = "block";
+        }
+        if (passEl) {
+            passEl.value = "";
+            passEl.focus();
+        }
+        return false;
+    }
+
+    if (errEl) errEl.style.display = "none";
+    if (passEl) passEl.value = "";
+    try { sessionStorage.setItem(SOC_AUTH_STORAGE_KEY, "1"); } catch (e) {}
+    bootSocConsole();
+    return false;
+}
+
+function lockSocConsole() {
+    try { sessionStorage.removeItem(SOC_AUTH_STORAGE_KEY); } catch (e) {}
+    window.location.reload();
+}
+
+// INITIALIZE CONSOLE APPLICATION ON PAGE LOAD (AUTH-GATED)
+document.addEventListener("DOMContentLoaded", () => {
+    let authed = false;
+    try { authed = sessionStorage.getItem(SOC_AUTH_STORAGE_KEY) === "1"; } catch (e) {}
+    if (authed) {
+        bootSocConsole();
+    } else {
+        const emailEl = document.getElementById("socGateEmail");
+        if (emailEl) emailEl.focus();
+    }
 });
 
 // ============================================================================

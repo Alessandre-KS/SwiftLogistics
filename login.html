@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SwiftLogistics Hub — Zero-Trust TOTP Terminal Sign-In</title>
-    <link rel="stylesheet" href="style.css?v=6.3.0">
+    <link rel="stylesheet" href="style.css?v=6.4.0">
     <!-- DEDICATED ZERO-TRUST TOTP SIGN-IN STYLESHEET -->
     <link rel="stylesheet" href="login.css?v=1.0.0">
 </head>
@@ -21,7 +21,7 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
                 </div>
                 <h2 class="login-brand-title">SWIFTLOGISTICS <span style="font-size: 11px; font-weight: 700; background: #1E293B; color: #F59E0B; padding: 2px 7px; border-radius: 4px; vertical-align: middle; border: 1px solid #334155;">Terminal 04</span></h2>
-                <p class="login-brand-sub">Branch #04 — Regional Dispatch Facility • Zero-Trust Gateway</p>
+                <p class="login-brand-sub">Branch #04 — Regional Dispatch Facility • <span style="white-space: nowrap;">Zero-Trust Gateway</span></p>
             </div>
 
             <!-- LOGIN BODY -->
@@ -43,7 +43,7 @@
                                 type="text" 
                                 id="staffIdInput" 
                                 class="form-input-custom font-mono" 
-                                placeholder="e.g. 2420572@ub.edu.ph or jeff@swiftlogistics.ph" 
+                                placeholder="e.g. employee@ub.edu.ph" 
                                 value=""
                                 required
                             >
@@ -59,7 +59,7 @@
                                 id="staffPasswordInput" 
                                 class="form-input-custom" 
                                 placeholder="Enter password..." 
-                                value="password123"
+                                value=""
                                 required
                             >
                         </div>
@@ -245,7 +245,7 @@
 
                         <div class="form-group-row">
                             <label class="form-label-custom">Terminal Password *</label>
-                            <input type="password" id="regPassword" class="form-input-custom" placeholder="Set password..." value="password123" required>
+                            <input type="password" id="regPassword" class="form-input-custom" placeholder="Set password..." value="" required>
                         </div>
 
                         <div class="modal-footer-bar" style="margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end; gap: 8px;">
@@ -277,7 +277,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="totp.js?v=1.0.0"></script>
     <script src="firebase-config.js"></script>
-    <script src="app.js?v=4.6.0"></script>
+    <script src="app.js?v=4.8.0"></script>
 
     <script>
         // ============================================================================
