@@ -28,7 +28,7 @@
 | Environment | Primary User | Access Endpoint | Core Capabilities |
 | :--- | :--- | :--- | :--- |
 | **🏢 Management Dispatch Desk** | Branch Dispatchers & Counter Clerks | [Launch Dispatch Desk](https://swiftlogistics-hub-9821.web.app/index.html) | • Waybill intake & consignment manifesting (`manifest.html` & `index.html`)<br>• Batch parcel assignment (and unassignment) to motorcycle or cargo truck couriers<br>• Real-time Fleet Radar with live courier GPS coordinates & delivery corridors<br>• Live Proof of Delivery (POD) photo lightbox (`📷 Evidence` in Delivered History & live Waybill cards)<br>• Customer phone number masking (`0917-***-1146`) under RA 10173<br>• Interactive Leaflet map with draggable street/purok precision pinning |
-| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet (≤ 640px compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion<br>• Multi-stop Hybrid TSP route optimization (`⚡ Recommended Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• **Camera Photo POD Evidence** (live `getUserMedia` rear camera or file/native cam upload, 640px watermarked JPEG synced to Firestore)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
+| **🛵 Driver Transit Hub** | Field Couriers, Riders, & Truck Drivers | [Launch Courier Run-Sheet](https://swiftlogistics-hub-9821.web.app/driver.html) | • Mobile-first responsive run-sheet (≤ 640px compact header, zero button clipping)<br>• Strict 2-stage delivery gating: `🚀 START DELIVERY` must precede delivery completion; `Delivered` status locks immutably<br>• Multi-stop Hybrid TSP route optimization (`⚡ Recommended Stop #1`)<br>• Interactive house directions with wayfinding landmarks & Google Maps navigation<br>• Delivery attempt logging (1/3, 2/3, 3/3) with failure reasons & max-attempt return flags<br>• **Live Camera Photo POD Evidence** (live `getUserMedia` rear camera only — gallery uploads disabled, 640px watermarked JPEG synced to Firestore)<br>• Read-only **Courier Fleet Monitor** mode for branch management |
 | **🛡️ Owner SOC Security Console** | Business Owner & System Admin | [Launch SOC Console](https://tripwirejs-capstone-9821.web.app) | • **Auth-gated isolated administrative application** (`#socAuthGateOverlay` + `🔒 Lock SOC`)<br>• Approve/reject staff registration requests & issue Google Authenticator QR passes<br>• **Step-Up RFC 6238 TOTP MFA** required for Quarantine, Delete, Re-activate (single/all), and Employee 2FA QR Vault<br>• Real-time query velocity gauge & synthetic honeypot decoy (`TRK-0000`)<br>• **Per-account quarantine & selective Admin re-activation** (`quarantinedAccounts` map) & NPC 72-Hour Breach Report |
 
 ---
@@ -82,16 +82,16 @@ flowchart TD
 Field couriers can never accidentally complete a delivery prior to starting the run:
 * **Stage 1 (Unstarted Consignment)**: When assigned, run-sheet cards render **only** `🚀 START DELIVERY` and `🏠 Directions`. Neither `✓ Mark Delivered` nor `🔄 Attempt` is visible or accessible.
 * **Stage 2 (In Transit)**: Tapping `🚀 START DELIVERY` begins transit (`deliveryStarted = true`), updating the card to `⚡ In Progress` and `🛵 In Route Now`. This unlocks `🏠 Directions`, `🔄 Attempt`, and `✓ Mark Delivered`.
-* **Stage 3 (Camera Photo POD & Cash Collection)**: The courier captures or uploads a required **Photo Proof of Delivery (POD)**, confirms cash collected, records recipient name and remarks, and submits. `<canvas>` scales the photo to max 640px JPEG, stamps a forensic `TRK-XXXX • timestamp • Branch #04 POD` banner, and stores it on `/parcels/{trackingNo}` in Cloud Firestore (`localStorage` strips photos locally if browser quota fills). The `🛵 In Route Now` badge clears immediately, and both Management (`📷 Evidence`) and Driver cards gain a live POD photo lightbox.
+* **Stage 3 (Live Camera Photo POD & Cash Collection)**: The courier captures a required live **Photo Proof of Delivery (POD)** (gallery file uploads disabled to prevent photo spoofing), confirms cash collected, records recipient name and remarks, and submits. `<canvas>` scales the photo to max 640px JPEG, stamps a forensic `TRK-XXXX • timestamp • Branch #04 POD` banner, locks the parcel as `Delivered` with per-account `activityLog` attribution, and stores it on `/parcels/{trackingNo}` in Cloud Firestore (`localStorage` strips photos locally if browser quota fills). The `🛵 In Route Now` badge clears immediately, and both Management (`📷 Evidence`) and Driver cards gain a live POD photo lightbox.
 
 ### 2. Multi-Stop Hybrid Traveling Salesperson Route Optimization
 * For couriers carrying multiple parcels, the system executes an automated **Hybrid TSP algorithm** (exact permutation check for 2–8 stops; nearest-neighbor + 2-Opt improvement for 9+ stops) anchored at Lipa Central Hub (`13.9692° N, 121.1594° E`) or the courier's live broadcasted coordinates.
 * Sequences delivery waypoints to minimize driving distance, flags `⚡ Recommended Stop #1`, and provides turn-by-turn road geometry routing via OSRM.
 
 ### 3. Management Fleet Radar & Dispatch Desk (Management)
-* **Consignment Intake & Manifesting**: Branch clerks book shipments with automatic authenticated clerk session binding, calculate freight fees, verify weight/item capacity constraints (`50 kg / 15 pieces max`, `25 kg` motorcycle threshold), and apply fragile surcharges (`+₱75.00`).
-* **Batch Multi-Consignment Dispatch**: One-click assignment (and status-modal unassignment) of queued parcels to motorcycle or truck couriers.
-* **Live Fleet Radar & POD Evidence Sync**: Real-time Leaflet.js radar displaying active GPS positions and route corridors, plus instant Waybill card & `📷 Evidence` lightbox updates when drivers upload delivery photos.
+* **Consignment Intake & Manifesting**: Branch clerks book shipments with automatic authenticated clerk session binding, calculate distance- and weight-scaled freight fees (`₱60` 2-wheeler base `≤3 kg & ≤10 km` + `₱10/extra kg` + `₱5/extra km`; `₱250` 4/6-wheeler base `≤20 kg & ≤10 km` + `₱8/extra kg` + `₱12/extra km`), enforce capacity constraints (`15 kg / 10 pcs` motorcycle, up to `500 kg / 50 pcs` 4/6-wheeler, + manual vehicle selector), apply fragile (`+₱50.00`) and special handling flags (`This Side Up`, `Keep Dry`, `Perishable`, `High Value`), and lock prepaid doorstep COD to `₱0.00`.
+* **Batch Multi-Consignment Dispatch & Activity Log**: One-click assignment (and status-modal unassignment) of queued parcels to motorcycle or truck couriers, with sequential 5-stage guards and per-account `activityLog` attribution showing who updated each shipment.
+* **Live Fleet Radar & POD Evidence Sync**: Real-time Leaflet.js radar displaying active GPS positions and route corridors, plus instant Waybill card & `📷 Evidence` lightbox updates when drivers capture live delivery photos.
 * **Read-Only Courier Fleet Monitor**: Dispatchers can open any courier's active run-sheet in read-only mode (`👁️ Monitoring Run`) to inspect live stops, waypoints, and cash collections without operational control buttons.
 
 ### 4. Separate Auth-Gated Admin SOC & Per-Account Cyber Defense (TripwireJS)
@@ -116,11 +116,11 @@ All three isolated environments synchronize asynchronously in real time through 
 * **Firebase (Authentication, Cloud Firestore, & Hosting)** — Firebase JS Compat SDK `v10.8.0` over HTTPS/WebSockets for Email/Password + Google OAuth login, real-time NoSQL sync, declarative quarantine rules, and isolated SSL/TLS hosting across worker and Admin SOC domains (`firebase.json` explicitly excludes `TripwireJS/**` from the main worker bundle and enforces `Cache-Control: no-cache, no-store, must-revalidate`).
 * **Leaflet.js (`v1.9.4` — Interactive Map Engine)** — Open-source client-side library handling map zooming, panning, custom hub/courier/drop-off markers, popups, and route polylines (controls and layers only, without built-in street imagery).
 * **Esri ArcGIS World Street Map Tile Service** — Supplies the visual street map tile layer (`server.arcgisonline.com/.../tile/{z}/{y}/{x}`) plugged into Leaflet.js for Lipa City / Batangas road and barangay coverage at zero billing cost.
-* **OpenStreetMap Nominatim API** — JSONP reverse geocoding (`nominatim.openstreetmap.org/reverse`) converting pinned drop-off coordinates in `manifest.html` into structured street and barangay addresses.
+* **OpenStreetMap Nominatim API** — CORS `fetch()` reverse geocoding with 3.5s `AbortController` timeout (`nominatim.openstreetmap.org/reverse`) converting pinned drop-off coordinates in `manifest.html` into structured street and barangay addresses.
 * **OSRM (Open Source Routing Machine)** — REST routing API (`router.project-osrm.org/route/v1/driving/...`) returning GeoJSON road-network driving paths so Leaflet renders street-following delivery routes.
 * **Google Maps Directions (URL Deep Linking)** — HTTPS deep-link handoff (`google.com/maps/dir/?api=1...`) launching native single-stop or multi-waypoint turn-by-turn navigation from `driver.html`.
 * **RFC 6238 Authenticator Ecosystem (Web Crypto API + QR Server API)** — Separates **One-Time Enrollment** in the Admin SOC (`api.qrserver.com` rendering `otpauth://totp/` QR passes for Google Authenticator, Microsoft Authenticator, Authy, and Apple Keychain) from **Login Verification** on `login.html` (`window.crypto.subtle` HMAC-SHA1 in `totp.js` with ±30s clock-drift tolerance and 3-strike lockout).
-* **HTML5 Geolocation & MediaDevices Camera / Canvas APIs** — Native browser GPS (`navigator.geolocation.watchPosition`) streaming live courier coordinates without external GPS hardware, paired with `navigator.mediaDevices.getUserMedia` + `<input type="file" accept="image/*">` + `<canvas>` compression/watermarking for ₱0.00 photo Proof of Delivery.
+* **HTML5 Geolocation & MediaDevices Camera / Canvas APIs** — Native browser GPS (`navigator.geolocation.watchPosition`) streaming live courier coordinates without external GPS hardware, paired with live-only `navigator.mediaDevices.getUserMedia` + `<canvas>` compression/watermarking for ₱0.00 photo Proof of Delivery.
 
 ---
 
@@ -177,8 +177,8 @@ npx serve .
    - Point out that Admin is separated at the **Tripwire SOC Console**.
 
 2. **Step 2: Dispatch Intake & Batch Courier Assignment (1 min)**:
-   - On `index.html`, open **"Manifest New Shipment"**.
-   - Input consignment details, cargo weight, fragile handling (+₱75), and save waybill to manifest.
+   - On `index.html` or `manifest.html`, open **"Manifest New Shipment"**.
+   - Input consignment details, cargo weight/vehicle class, distance scaling, fragile handling (`+₱50`), live COD equation, and save waybill to manifest.
    - Select multiple consignments and batch-assign them to an active motorcycle courier.
 
 3. **Step 3: Route Optimization & Fleet Radar (1 min)**:
@@ -189,7 +189,7 @@ npx serve .
    - Switch to `driver.html` (mobile view).
    - Point out that `Mark Delivered` is initially locked. Tap `🚀 START DELIVERY` to initiate transit.
    - Open **House Directions** to view landmark wayfinding cues.
-   - Complete delivery via **"Confirm Delivery & POD"** by capturing/uploading a live **Camera POD photo** (640px watermarked JPEG), watch `In Route Now` clear cleanly, and click `📷 Evidence` back on Management's Dispatch Desk.
+   - Complete delivery via **"Confirm Delivery & POD"** by capturing a live **Camera POD photo** (640px watermarked JPEG; gallery uploads disabled), watch `In Route Now` clear cleanly, confirm `Delivered` lock + per-account Activity Log, and click `📷 Evidence` back on Management's Dispatch Desk.
    - Switch to management mode (`driver.html?mode=monitor`) to show read-only oversight (`👁️ Monitoring Run`).
 
 5. **Step 5: Auth-Gated TripwireJS Admin SOC & Selective Restore (1 min)**:
